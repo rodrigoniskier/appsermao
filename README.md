@@ -16,7 +16,7 @@ O projeto nasceu de uma necessidade concreta: evitar que pesquisa, notas, sugest
 
 **Tecnologias.** Python, Flask, SQLAlchemy, Gemini API, Groq API, Tavily, Pydantic, python-docx, pytest.
 
-**Qualidade e evidências.** 21 funções de teste automatizadas; workflow de testes no GitHub Actions; validação de dados, sanitização de conteúdo e rate limiting.
+**Qualidade e evidências.** 21 funções de teste automatizadas; workflow de testes no GitHub Actions; validação de dados, sanitização de conteúdo e rate limiting. Licença MIT.
 
 ## O que o projeto demonstra
 
