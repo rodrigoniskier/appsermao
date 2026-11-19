@@ -6,6 +6,18 @@ O **ExposiBot** é uma aplicação web em Flask criada para organizar um fluxo d
 
 O projeto nasceu de uma necessidade concreta: evitar que pesquisa, notas, sugestões de IA e estrutura final fiquem espalhadas entre diferentes ferramentas. A aplicação reúne essas etapas em um único ambiente de trabalho.
 
+## Problema, público e resultado
+
+**Problema.** Pesquisa, notas, sugestões de IA e estrutura final do trabalho ficam espalhadas entre ferramentas diferentes.
+
+**Para quem.** Quem prepara conteúdo e documentos a partir de pesquisa e precisa reunir tudo em um só ambiente. O projeto nasceu de uma necessidade concreta do autor.
+
+**O que entrega.** Workspace que separa fontes e ferramentas, resultado da análise, material coletado e estrutura final, com pesquisa externa, análise assistida por IA e geração de documentos DOCX.
+
+**Tecnologias.** Python, Flask, SQLAlchemy, Gemini API, Groq API, Tavily, Pydantic, python-docx, pytest.
+
+**Qualidade e evidências.** 21 funções de teste automatizadas; workflow de testes no GitHub Actions; validação de dados, sanitização de conteúdo e rate limiting.
+
 ## O que o projeto demonstra
 
 - aplicação Flask estruturada em pacote;
