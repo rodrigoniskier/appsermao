@@ -51,6 +51,7 @@ main.workspace-main { flex: 1 1 auto; min-height: 0; min-width: 0; }
 #tab-research.active {
     display: grid;
     grid-template-columns: minmax(250px, 23%) 1fr minmax(270px, 26%);
+    height: calc(100vh - 54px);
     height: calc(100dvh - 54px);
     min-height: 0;
     overflow: hidden;

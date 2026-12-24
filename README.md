@@ -14,9 +14,9 @@ O projeto nasceu de uma necessidade concreta: evitar que pesquisa, notas, sugest
 
 **O que entrega.** Workspace que separa fontes e ferramentas, resultado da análise, material coletado e estrutura final, com pesquisa externa, análise assistida por IA e geração de documentos DOCX.
 
-**Tecnologias.** Python, Flask, SQLAlchemy, Gemini API, Groq API, Tavily, Pydantic, python-docx, pytest.
+**Tecnologias.** Python, Flask, SQLAlchemy, Gemini API, Groq API, Tavily, Pydantic, python-docx, unittest.
 
-**Qualidade e evidências.** 21 funções de teste automatizadas; workflow de testes no GitHub Actions; validação de dados, sanitização de conteúdo e rate limiting. Licença MIT.
+**Qualidade e evidências.** 76 testes automatizados; workflow de testes no GitHub Actions; validação de dados, sanitização de conteúdo e rate limiting. Licença MIT.
 
 ## O que o projeto demonstra
 
@@ -43,7 +43,7 @@ O projeto nasceu de uma necessidade concreta: evitar que pesquisa, notas, sugest
 - **Documentos:** python-docx
 - **Validação:** Pydantic
 - **Segurança:** Flask-Limiter, nh3
-- **Testes:** pytest
+- **Testes:** unittest
 
 ## Arquitetura do produto
 
@@ -91,6 +91,7 @@ O arquivo [.env.example](.env.example) documenta as configurações disponíveis
 - `GROQ_API_KEY`;
 - `GEMINI_API_KEY`;
 - `TAVILY_API_KEY`;
+- `APP_TIMEZONE` (opcional, padrão `America/Fortaleza`);
 - configuração de rate limiting.
 
 SQLite pode ser utilizado para desenvolvimento local; a aplicação também aceita banco configurado por `DATABASE_URL`.
@@ -128,7 +129,7 @@ Para desenvolvimento:
 
 ```bash
 pip install -r requirements-dev.txt
-pytest
+python -m unittest discover -s tests
 ```
 
 ## Por que este projeto faz parte do meu portfólio

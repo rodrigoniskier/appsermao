@@ -108,7 +108,10 @@ class AiServiceTestCase(unittest.TestCase):
             output, provider = ai_service.generate_research("Analise", "Romans 8")
         self.assertEqual(provider, "groq")
         self.assertEqual(tavily.search.call_count, 2)
-        self.assertEqual(gemini.call_args.kwargs["prompt"], groq.call_args.args[1])
+        # Mesmas evidências para os dois; no Groq os trechos vão reduzidos por causa da cota.
+        for marker in ('"id": "F1"', '"id": "F2"'):
+            self.assertIn(marker, gemini.call_args.kwargs["prompt"])
+            self.assertIn(marker, groq.call_args.args[1])
         self.assertEqual(gemini.call_args.kwargs["system_instruction"], groq.call_args.args[0])
         self.assertNotIn("F99", output)
 
@@ -117,7 +120,8 @@ class AiServiceTestCase(unittest.TestCase):
             "Afirmação aparentemente fundamentada, mas sem marcador.",
             "A única evidência clássica não basta como resultado completo [F1].",
             "Referências inventadas [F1] [F88] [F2].",
-            "Citação agrupada invalida a rastreabilidade [F1, F2].",
+            "Citação agrupada com fonte inventada [F1, F2, F9].",
+            "Intervalo ambíguo de marcadores não é aceito [F1-F2].",
             "Alegação suficientemente longa e marcada [F1].\n\nParágrafo sem marcador.\n\nConclusão [F2].",
             "Links não podem ser inseridos https://evil.example [F1] [F2].",
             "Links [legítimo](https://ccel.org/ccel/calvin/calcom38) não são aceitos [F1] [F2].",
@@ -172,7 +176,9 @@ class AiServiceTestCase(unittest.TestCase):
         kwargs = fake.interactions.create.call_args.kwargs
         self.assertNotIn("tools", kwargs)
         self.assertFalse(kwargs["store"])
-        self.assertEqual(kwargs["timeout"], 45.0)
+        self.assertEqual(kwargs["timeout"], ai_service.GEMINI_TIMEOUT_SECONDS)
+        # Tavily (4 x 15 s) + Gemini + Groq (40 s) precisam caber nos 5 min do PythonAnywhere.
+        self.assertLess(60 + ai_service.GEMINI_TIMEOUT_SECONDS + 40, 240)
 
     def test_sermon_generation_prefers_gemini_when_available(self):
         with (

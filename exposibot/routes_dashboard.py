@@ -9,6 +9,7 @@ from flask_login import current_user, login_required
 
 from exposibot.extensions import db
 from exposibot.models import Sermon
+from exposibot.schemas import LEGACY_PURPOSES
 from exposibot.security import AUDIT_NOTICE, safe_document_text
 
 bp = Blueprint("dashboard", __name__)
@@ -24,7 +25,19 @@ def _get_owned_sermon(sermon_id):
 
 
 def _render_workspace(sermon):
-    return render_template("workspace.html", sermon=sermon)
+    # Registros antigos podem ter campos vazios (NULL) ou fora do formato: a tela abre mesmo assim.
+    notes = sermon.research_notes
+    if not isinstance(notes, list):
+        notes = [notes] if notes else []
+    notes = [
+        {"tipo": safe_document_text(note.get("tipo")), "markdown": safe_document_text(note.get("markdown"))}
+        if isinstance(note, dict)
+        else {"tipo": "Registro legado — conferir", "markdown": safe_document_text(note)}
+        for note in notes
+    ]
+    return render_template(
+        "workspace.html", sermon=sermon, notes=notes, outline=_export_outline(sermon.outline)
+    )
 
 
 def _export_outline(raw):
@@ -33,6 +46,9 @@ def _export_outline(raw):
         return {}
     outline = {key: safe_document_text(value) for key, value in raw.items() if key != "topicos"}
     points = raw.get("topicos", [])
+    purpose = outline.get("proposito_basico")
+    if purpose in LEGACY_PURPOSES:
+        outline["proposito_basico"] = LEGACY_PURPOSES[purpose]
     outline["topicos"] = [
         {key: safe_document_text(value) for key, value in point.items()}
         for point in points if isinstance(point, dict)
@@ -161,19 +177,32 @@ def _build_docx(sermon):
     return buf
 
 
+_INLINE_TOKEN = re.compile(
+    # Endereços e escapes vêm primeiro: "_" dentro de um link não é itálico.
+    r"(<https?://[^\s<>]+>|https?://[^\s<>]+|\\[\\`*_\[\]#!|(){}<>.+-]"
+    r"|\*\*.+?\*\*|(?<!\w)__.+?__(?!\w)|`.+?`|\*[^*\s][^*]*?\*|(?<!\w)_[^_]+?_(?!\w)"
+    r"|\[[^\]]+\]\([^)]+\)|&(?:amp|lt|gt|quot|#x27|#39);)"
+)
+
+
 def _add_inline_markdown(paragraph, text):
     """Render the small inline Markdown subset commonly returned by research providers."""
-    token_pattern = re.compile(
-        r"(\*\*.+?\*\*|__.+?__|`.+?`|\*[^*]+?\*|_[^_]+?_|\[[^\]]+\]\([^)]+\))"
-    )
     cursor = 0
-    for match in token_pattern.finditer(text or ""):
+    for match in _INLINE_TOKEN.finditer(text or ""):
         if match.start() > cursor:
             paragraph.add_run(text[cursor : match.start()])
 
         token = match.group(0)
         link = re.fullmatch(r"\[([^\]]+)\]\(([^)]+)\)", token)
-        if link:
+        if token.startswith("<http"):
+            paragraph.add_run(token[1:-1])
+        elif token.startswith("http"):
+            paragraph.add_run(token)
+        elif token.startswith("\\"):
+            paragraph.add_run(token[1:])
+        elif token.startswith("&"):
+            paragraph.add_run(html.unescape(token))
+        elif link:
             paragraph.add_run(link.group(1))
             paragraph.add_run(f" ({link.group(2)})")
         elif token.startswith(("**", "__")):

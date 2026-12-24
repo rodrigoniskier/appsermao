@@ -15,7 +15,7 @@
         {% for sermon in sermons %}
         <div class="sermon-card">
             <h3>{{ sermon.display_title() }}</h3>
-            <span class="meta">{{ sermon.status }} · atualizado em {{ sermon.updated_at.strftime('%d/%m/%Y %H:%M') }}</span>
+            <span class="meta">{{ sermon.status | status_label }} · atualizado em {{ sermon.updated_at | local_datetime }}</span>
             <div class="actions">
                 <a class="btn btn-accent" href="{{ url_for('dashboard.workspace', sermon_id=sermon.id) }}">Abrir</a>
                 <form method="POST" action="{{ url_for('dashboard.delete_sermon', sermon_id=sermon.id) }}"

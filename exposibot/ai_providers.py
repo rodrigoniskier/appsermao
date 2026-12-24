@@ -16,8 +16,9 @@ except ImportError:
     genai = None
 
 logger = logging.getLogger(__name__)
-GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+# "or" também cobre a variável presente, porém vazia, no .env.
+GROQ_MODEL = (os.getenv("GROQ_MODEL") or "").strip() or "openai/gpt-oss-120b"
+GEMINI_MODEL = (os.getenv("GEMINI_MODEL") or "").strip() or "gemini-3.8-flash"
 
 HOMILETIC_RULES = """
 ### PROTOCOLO OPERACIONAL DE TUTORIA HOMILÉTICA CRISTOCÊNTRICA
@@ -334,7 +335,8 @@ def _make_gemini_client():
     key = os.getenv("GEMINI_API_KEY")
     if not key or genai is None:
         return None
-    return genai.Client(api_key=key)
+    # O padrão do SDK repete até 4 vezes em 429/5xx e prende o único processo do site.
+    return genai.Client(api_key=key, http_options={"retry_options": {"attempts": 1}})
 
 
 def _make_tavily_client():
@@ -364,6 +366,11 @@ def available_providers():
     }
 
 
+def groq_reasoning_options():
+    """gpt-oss gasta o limite de saída também com raciocínio; outros modelos recusam a opção."""
+    return {"reasoning_effort": "low"} if "gpt-oss" in GROQ_MODEL else {}
+
+
 def _call_groq(system_prompt, user_content, json_mode=False):
     if not groq_client:
         raise ProviderUnavailable("Groq não configurado (GROQ_API_KEY ausente).")
@@ -376,6 +383,7 @@ def _call_groq(system_prompt, user_content, json_mode=False):
         "model": GROQ_MODEL,
         "temperature": 0.1,
         "max_tokens": 2500,
+        **groq_reasoning_options(),
     }
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}

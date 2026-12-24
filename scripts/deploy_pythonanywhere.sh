@@ -102,6 +102,16 @@ with app.test_client() as client:
     for endpoint in ("/healthz", "/readyz"):
         assert client.get(endpoint).status_code == 200, endpoint
 print("Esquema e health/readiness checks: OK")
+
+# Só os nomes: nenhum valor de chave é lido em voz alta nem impresso.
+from exposibot.ai_providers import available_providers
+ready = available_providers()
+if not ready["tavily"]:
+    print("AVISO: TAVILY_API_KEY não está no .env. As lentes de pesquisa não vão responder; o resto funciona.")
+if not (ready["gemini"] or ready["groq"]):
+    print("AVISO: nem GEMINI_API_KEY nem GROQ_API_KEY estão no .env. A IA não vai responder.")
+if ready["tavily"] and (ready["gemini"] or ready["groq"]):
+    print("Chaves de pesquisa e IA presentes no .env (validade e cota não foram testadas).")
 PY
 
 printf '\nDeploy de código validado (sem Reload automático).\n'

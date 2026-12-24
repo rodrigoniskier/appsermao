@@ -2,6 +2,7 @@
 
 import os
 import re
+import unicodedata
 
 import requests
 
@@ -37,36 +38,37 @@ BOOK_CATALOG = [
 BOOK_NAMES_BY_ABBR = {abbr: name for name, abbr, _chapters in BOOK_CATALOG}
 CHAPTERS_BY_ABBR = {abbr: chapters for _name, abbr, chapters in BOOK_CATALOG}
 
+def _compact(raw):
+    """Minúsculas, sem acentos, espaços, pontos ou ordinais: "1ª Coríntios" -> "1corintios"."""
+    raw = raw.replace("ª", "").replace("º", "")
+    decomposed = unicodedata.normalize("NFKD", raw.lower())
+    return re.sub(r"[^a-z0-9]", "", decomposed)
+
+
+# Nomes do catálogo entram automaticamente; aqui ficam só as outras formas usadas em português.
+_EXTRA_ALIASES = {
+    "job": "job", "salmo": "sl", "sal": "sl", "canticos": "ct", "canticodoscanticos": "ct",
+    "cantico": "ct", "cantaresdesalomao": "ct", "atosdosapostolos": "at", "gen": "gn", "exo": "ex",
+    "lev": "lv", "num": "nm", "deut": "dt", "jui": "jz", "esd": "ed", "neem": "ne", "est": "et",
+    "prov": "pv", "ecl": "ec", "isa": "is", "jer": "jr", "lam": "lm", "eze": "ez", "dan": "dn",
+    "zac": "zc", "mal": "ml", "hab": "hc", "mat": "mt", "mar": "mc", "luc": "lc", "rom": "rm",
+    "1cor": "1co", "2cor": "2co", "gal": "gl", "efe": "ef", "fil": "fp", "fl": "fp", "col": "cl",
+    "1tes": "1ts", "2tes": "2ts", "1tim": "1tm", "2tim": "2tm", "tit": "tt", "flm": "fm",
+    "heb": "hb", "tia": "tg", "1ped": "1pe", "2ped": "2pe", "jud": "jd", "apo": "ap", "apoc": "ap",
+    "1cron": "1cr", "2cron": "2cr", "1sam": "1sm", "2sam": "2sm",
+}
 BOOK_ABBREVIATIONS = {
-    "genesis": "gn", "gênesis": "gn", "exodo": "ex", "êxodo": "ex",
-    "levitico": "lv", "levítico": "lv", "numeros": "nm", "números": "nm",
-    "deuteronomio": "dt", "deuteronômio": "dt", "josue": "js", "josué": "js",
-    "juizes": "jz", "juízes": "jz", "rute": "rt", "1samuel": "1sm", "1 samuel": "1sm",
-    "2samuel": "2sm", "2 samuel": "2sm", "1reis": "1rs", "1 reis": "1rs",
-    "2reis": "2rs", "2 reis": "2rs", "1cronicas": "1cr", "1 crônicas": "1cr", "1crônicas": "1cr",
-    "2cronicas": "2cr", "2 crônicas": "2cr", "2crônicas": "2cr", "esdras": "ed",
-    "neemias": "ne", "ester": "et", "jo": "job", "job": "job", "jó": "job",
-    "salmos": "sl", "salmo": "sl", "proverbios": "pv", "provérbios": "pv",
-    "eclesiastes": "ec", "cantares": "ct", "cânticos": "ct", "canticos": "ct",
-    "isaias": "is", "isaías": "is", "jeremias": "jr", "lamentacoes": "lm", "lamentações": "lm",
-    "ezequiel": "ez", "daniel": "dn", "oseias": "os", "oséias": "os", "joel": "jl",
-    "amos": "am", "amós": "am", "obadias": "ob", "jonas": "jn", "miqueias": "mq", "miquéias": "mq",
-    "naum": "na", "habacuque": "hc", "sofonias": "sf", "ageu": "ag", "zacarias": "zc", "malaquias": "ml",
-    "mateus": "mt", "marcos": "mc", "lucas": "lc", "joao": "jo", "joão": "jo", "atos": "at",
-    "romanos": "rm", "1corintios": "1co", "1 coríntios": "1co", "1coríntios": "1co",
-    "2corintios": "2co", "2 coríntios": "2co", "2coríntios": "2co", "galatas": "gl", "gálatas": "gl",
-    "efesios": "ef", "efésios": "ef", "filipenses": "fp", "colossenses": "cl",
-    "1tessalonicenses": "1ts", "1 tessalonicenses": "1ts", "2tessalonicenses": "2ts", "2 tessalonicenses": "2ts",
-    "1timoteo": "1tm", "1 timóteo": "1tm", "1timóteo": "1tm", "2timoteo": "2tm", "2 timóteo": "2tm", "2timóteo": "2tm",
-    "tito": "tt", "filemom": "fm", "hebreus": "hb", "tiago": "tg", "1pedro": "1pe", "1 pedro": "1pe",
-    "2pedro": "2pe", "2 pedro": "2pe", "1joao": "1jo", "1 joão": "1jo", "1joão": "1jo",
-    "2joao": "2jo", "2 joão": "2jo", "2joão": "2jo", "3joao": "3jo", "3 joão": "3jo", "3joão": "3jo",
-    "judas": "jd", "apocalipse": "ap",
+    **_EXTRA_ALIASES,
+    **{_compact(name): abbr for name, abbr, _chapters in BOOK_CATALOG if abbr != "job"},
+    # Por último: "jo" sem acento é João; "Jó" é tratado antes de remover o acento.
+    **{abbr: abbr for _name, abbr, _chapters in BOOK_CATALOG},
 }
 
+# Aceita "João 3:16", "João 3.16" e "Jo 3,16", formas usuais nas Bíblias em português.
 REFERENCE_RE = re.compile(
-    r"^\s*(?P<book>[1-3]?\s*[A-Za-zÀ-ÿ]+)\s+(?P<chapter>[0-9]{1,3})"
-    r"(?::(?P<v_start>[0-9]{1,3})(?:[-–—](?P<v_end>[0-9]{1,3}))?)?\s*$"
+    r"^\s*(?P<book>(?:[1-3]\s*[ªº]?\s*|I{1,3}\s+)?[A-Za-zÀ-ÿ]+(?:\s+[A-Za-zÀ-ÿ]+){0,2}\.?)\s*"
+    r"(?P<chapter>[0-9]{1,3})"
+    r"(?:\s*[:.,]\s*(?P<v_start>[0-9]{1,3})(?:\s*[-–—]\s*(?P<v_end>[0-9]{1,3}))?)?\s*$"
 )
 
 
@@ -78,11 +80,13 @@ def catalog():
 
 
 def _normalize_book(raw):
-    key = raw.strip().lower().replace(".", "")
-    key_compact = re.sub(r"\s+", "", key)
-    if key in BOOK_NAMES_BY_ABBR:
-        return key
-    return BOOK_ABBREVIATIONS.get(key) or BOOK_ABBREVIATIONS.get(key_compact)
+    raw = raw.strip()
+    if raw.rstrip(".").lower() == "jó":
+        return "job"
+    roman = re.match(r"(I{1,3})\s+(.+)$", raw)
+    if roman:
+        raw = f"{len(roman.group(1))}{roman.group(2)}"
+    return BOOK_ABBREVIATIONS.get(_compact(raw))
 
 
 def parse_reference(reference):
@@ -97,6 +101,9 @@ def parse_reference(reference):
     chapter = int(match.group("chapter"))
     v_start = int(match.group("v_start")) if match.group("v_start") else None
     v_end = int(match.group("v_end")) if match.group("v_end") else v_start
+    if CHAPTERS_BY_ABBR[book] == 1 and chapter > 1 and v_start is None:
+        # Livro de um só capítulo: "Judas 3" é o versículo 3.
+        chapter, v_start, v_end = 1, chapter, chapter
     if not 1 <= chapter <= CHAPTERS_BY_ABBR[book]:
         return None
     if v_start is not None and not 1 <= v_start <= v_end <= 176:
