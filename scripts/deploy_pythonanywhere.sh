@@ -50,7 +50,8 @@ fi
 # Isolate tests and migration smoke check from the production environment.
 # No production database, API secrets or network calls are needed.
 TMP_TEST="$(mktemp -d)"
-trap 'rm -rf "$TMP_TEST"' EXIT
+# Um resto na pasta temporária não pode transformar um deploy correto em erro.
+trap 'rm -rf "$TMP_TEST" || true' EXIT
 mkdir -p "$TMP_TEST/home"
 testenv() {
   env -i PATH="$PATH" HOME="$TMP_TEST/home" LANG=C.UTF-8 \

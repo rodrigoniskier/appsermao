@@ -46,6 +46,15 @@ echo "PRONTO: agora clique em Reload na aba Web. Cópia em $B"
 
 4. Só depois da palavra **PRONTO**, clique em **Reload** na aba **Web**.
 
+Se parar **depois** do `git pull`, o código novo já está no disco e o Python antigo continua
+rodando: as páginas podem falhar ou não salvar. Não edite sermões até terminar. Corrigida a causa,
+retome na mesma janela, sem refazer a cópia:
+
+```bash
+cd ~/mysite && git pull --ff-only origin main && bash scripts/deploy_pythonanywhere.sh &&
+echo "PRONTO: agora clique em Reload na aba Web."
+```
+
 Se parar sem PRONTO, não clique em Reload. Linhas começando com ` M` no início indicam arquivos
 do projeto alterados no servidor: preserve-os antes de atualizar. Não execute `git reset --hard`
 nem `git clean`. Se o banco estiver em outro lugar (`DATABASE_URL` no `.env`), ajuste o caminho
@@ -60,8 +69,12 @@ então o caminho precisa ser colocado no campo **Virtualenv**.
 Esta atualização não muda a estrutura do banco. Para voltar o código:
 
 ```bash
-cd ~/mysite && git switch --detach "$(cat ~/copia-exposibot-*/commit-anterior.txt | tail -1)"
+ls -d ~/copia-exposibot-*
+cd ~/mysite && git switch --detach "$(cat PASTA_DA_COPIA/commit-anterior.txt)"
 ```
+
+Use a pasta criada na **primeira** tentativa desta atualização: numa segunda tentativa, o commit
+anotado já é o novo.
 
 Depois clique em **Reload**. Para retomar a versão nova: `cd ~/mysite && git switch main` e **Reload**.
 
