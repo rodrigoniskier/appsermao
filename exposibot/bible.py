@@ -35,6 +35,7 @@ BOOK_CATALOG = [
 ]
 
 BOOK_NAMES_BY_ABBR = {abbr: name for name, abbr, _chapters in BOOK_CATALOG}
+CHAPTERS_BY_ABBR = {abbr: chapters for _name, abbr, chapters in BOOK_CATALOG}
 
 BOOK_ABBREVIATIONS = {
     "genesis": "gn", "gênesis": "gn", "exodo": "ex", "êxodo": "ex",
@@ -64,8 +65,8 @@ BOOK_ABBREVIATIONS = {
 }
 
 REFERENCE_RE = re.compile(
-    r"^\s*(?P<book>[1-3]?\s*[A-Za-zÀ-ÿ]+)\s+(?P<chapter>\d+)"
-    r"(?::(?P<v_start>\d+)(?:-(?P<v_end>\d+))?)?\s*$"
+    r"^\s*(?P<book>[1-3]?\s*[A-Za-zÀ-ÿ]+)\s+(?P<chapter>[0-9]{1,3})"
+    r"(?::(?P<v_start>[0-9]{1,3})(?:[-–—](?P<v_end>[0-9]{1,3}))?)?\s*$"
 )
 
 
@@ -85,7 +86,7 @@ def _normalize_book(raw):
 
 
 def parse_reference(reference):
-    if not reference:
+    if not isinstance(reference, str) or not reference or len(reference) > 255:
         return None
     match = REFERENCE_RE.match(reference)
     if not match:
@@ -96,6 +97,10 @@ def parse_reference(reference):
     chapter = int(match.group("chapter"))
     v_start = int(match.group("v_start")) if match.group("v_start") else None
     v_end = int(match.group("v_end")) if match.group("v_end") else v_start
+    if not 1 <= chapter <= CHAPTERS_BY_ABBR[book]:
+        return None
+    if v_start is not None and not 1 <= v_start <= v_end <= 176:
+        return None
     return book, chapter, v_start, v_end
 
 
@@ -112,7 +117,13 @@ def canonical_reference(book_abbr, chapter, v_start=None, v_end=None):
 
 
 def fetch_chapter(book, chapter, version=DEFAULT_VERSION, timeout=6):
-    if book not in BOOK_NAMES_BY_ABBR:
+    if book not in CHAPTERS_BY_ABBR:
+        return None
+    try:
+        chapter = int(chapter)
+    except (ValueError, TypeError):
+        return None
+    if not 1 <= chapter <= CHAPTERS_BY_ABBR[book] or version not in {"nvi", "acf", "ra", "kjv", "bbe"}:
         return None
     headers = {}
     token = os.getenv("BIBLE_API_TOKEN")
@@ -123,21 +134,36 @@ def fetch_chapter(book, chapter, version=DEFAULT_VERSION, timeout=6):
             f"{BASE_URL}/verses/{version}/{book}/{int(chapter)}",
             headers=headers,
             timeout=timeout,
+            allow_redirects=False,
         )
         response.raise_for_status()
-        data = response.json()
-        verses = data.get("verses", [])
-        if not verses:
+        if response.status_code != 200:
             return None
+        data = response.json()
+        if not isinstance(data, dict):
+            return None
+        verses = data.get("verses")
+        if not isinstance(verses, list) or not 1 <= len(verses) <= 176:
+            return None
+        validated = []
+        last = 0
+        for item in verses:
+            if not isinstance(item, dict):
+                return None
+            number = item.get("number")
+            content = item.get("text")
+            if (type(number) is not int or not last < number <= 176
+                    or not isinstance(content, str) or not content.strip() or len(content) > 8000):
+                return None
+            validated.append({"number": number, "text": content})
+            last = number
+        # Missing verse numbers can be legitimate in a translation; do not silently
+        # present an incomplete interval as the complete selected passage below.
         return {
             "version": version.upper(),
             "book": book,
-            "chapter": int(chapter),
-            "verses": [
-                {"number": int(v["number"]), "text": str(v["text"])}
-                for v in verses
-                if "number" in v and "text" in v
-            ],
+            "chapter": chapter,
+            "verses": validated,
         }
     except (requests.RequestException, ValueError, TypeError, KeyError):
         return None
@@ -152,9 +178,9 @@ def fetch_passage(reference, version=DEFAULT_VERSION, timeout=6):
     if not chapter_data:
         return None
     verses = chapter_data["verses"]
-    if v_start:
-        verses = [v for v in verses if v_start <= v["number"] <= (v_end or v_start)]
-        if not verses:
+    if v_start is not None:
+        verses = [v for v in verses if v_start <= v["number"] <= v_end]
+        if [v["number"] for v in verses] != list(range(v_start, v_end + 1)):
             return None
     text = "\n".join(f"{v['number']}. {v['text']}" for v in verses)
     return {"version": version.upper(), "text": text}

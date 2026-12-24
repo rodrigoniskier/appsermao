@@ -95,6 +95,24 @@ O arquivo [.env.example](.env.example) documenta as configurações disponíveis
 
 SQLite pode ser utilizado para desenvolvimento local; a aplicação também aceita banco configurado por `DATABASE_URL`.
 
+## Pesquisa reformada com evidências rastreáveis
+
+O modo de pesquisa automática usa uma seleção explícita de fontes reformadas **clássicas** e
+**contemporâneas**. A consulta é feita por categoria, com validação de origem; somente resultados
+aceitos pela política entram no corpus. A IA sintetiza esse corpus e não é tratada como fonte.
+Quando não há material suficiente em ambas as categorias ou o serviço de busca falha, a
+aplicação informa a indisponibilidade em vez de inventar uma resposta. `TAVILY_API_KEY` é necessária
+para pesquisa automática; Gemini ou Groq são utilizados para análise e estruturação, conforme
+a configuração existente. Não é necessário cadastrar novos provedores pagos.
+
+A lista de fontes permitidas e seus critérios ficam em `exposibot/source_policy.py`.
+A curadoria de domínios reduz o risco de resultados incompatíveis, mas **não certifica a exegese,
+a doutrina, a autoria, o contexto ou a precisão das informações produzidas pela IA**. Os trechos
+são evidências recuperadas por busca, não uma comprovação independente de todas as afirmações.
+Verifique cada fonte original, referência bíblica, citação, interpretação, aplicação e ilustração
+antes de utilizar material no púlpito. O responsável pela pesquisa e pelo sermão é o autor humano.
+Não use fontes às quais não possua acesso ou licença; não reproduza extensamente obras protegidas.
+
 ## Qualidade e manutenção
 
 O repositório inclui:

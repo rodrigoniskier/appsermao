@@ -1,30 +1,28 @@
 #!/usr/bin/env bash
 set -euo pipefail
+umask 077
 
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
-printf '\n== Exposibot / PythonAnywhere deployment ==\n'
+CHECK_ONLY=false
+SKIP_INSTALL=false
+BACKUP_ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --check-only) CHECK_ONLY=true ;;
+    --skip-install) SKIP_INSTALL=true ;;
+    --allow-new-db|--external-db-backup-confirmed) BACKUP_ARGS+=("$arg") ;;
+    *) printf 'Opção desconhecida: %s\n' "$arg" >&2; exit 2 ;;
+  esac
+done
 
-mkdir -p backups
-DB_PATH="instance/exposibot.db"
-if [[ -f "$DB_PATH" ]]; then
-    STAMP="$(date +%Y%m%d_%H%M%S)"
-    cp "$DB_PATH" "backups/exposibot_${STAMP}.db"
-    echo "Backup SQLite criado: backups/exposibot_${STAMP}.db"
-fi
-
-# Use an active virtualenv when one exists. Otherwise reuse a project-local
-# environment or create .venv. This prevents dependency changes from leaking
-# into the account-wide Python user site (for example Dash/Flask conflicts).
+printf '\n== Exposibot / PythonAnywhere | validação antes do deploy ==\n'
 if [[ -n "${VIRTUAL_ENV:-}" && -x "${VIRTUAL_ENV}/bin/python" ]]; then
-    PYTHON="${VIRTUAL_ENV}/bin/python"
     VENV_PATH="${VIRTUAL_ENV}"
 elif [[ -x "$ROOT/.venv/bin/python" ]]; then
-    PYTHON="$ROOT/.venv/bin/python"
     VENV_PATH="$ROOT/.venv"
 elif [[ -x "$ROOT/venv/bin/python" ]]; then
-    PYTHON="$ROOT/venv/bin/python"
     VENV_PATH="$ROOT/venv"
 else
     BASE_PYTHON="${PYTHON_BIN:-}"
@@ -37,31 +35,75 @@ else
             BASE_PYTHON="$(command -v python)"
         fi
     fi
-    echo "Nenhum virtualenv do projeto encontrado; criando $ROOT/.venv com $BASE_PYTHON"
+    printf 'Criando ambiente isolado do projeto.\n'
     "$BASE_PYTHON" -m venv "$ROOT/.venv"
-    PYTHON="$ROOT/.venv/bin/python"
     VENV_PATH="$ROOT/.venv"
 fi
-
+PYTHON="$VENV_PATH/bin/python"
 echo "Python de deploy: $PYTHON"
-"$PYTHON" -m pip install --upgrade pip
-"$PYTHON" -m pip install -r requirements.txt
+"$PYTHON" -c 'import sys; assert sys.version_info >= (3,11), "Python 3.11 ou superior é obrigatório"'
+if ! "$SKIP_INSTALL"; then
+    "$PYTHON" -m pip install --upgrade --upgrade-strategy only-if-needed -r requirements.txt
+fi
+"$PYTHON" -m pip check
 
-"$PYTHON" -m compileall -q app.py exposibot tests migrations
-"$PYTHON" -m unittest discover -s tests -v
-
-"$PYTHON" -m flask --app app db upgrade
-
-"$PYTHON" - <<'PY'
+# Isolate tests and migration smoke check from the production environment.
+# No production database, API secrets or network calls are needed.
+TMP_TEST="$(mktemp -d)"
+trap 'rm -rf "$TMP_TEST"' EXIT
+mkdir -p "$TMP_TEST/home"
+testenv() {
+  env -i PATH="$PATH" HOME="$TMP_TEST/home" LANG=C.UTF-8 \
+    APP_ENV=testing SECRET_KEY=exposibot-synthetic-deploy-testing-only \
+    DATABASE_URL="sqlite:///$TMP_TEST/check.db" PYTHON_DOTENV_DISABLED=1 \
+    GEMINI_API_KEY="" GROQ_API_KEY="" TAVILY_API_KEY="" BIBLE_API_TOKEN="" \
+    RATELIMIT_STORAGE_URI=memory:// "$PYTHON" "$@"
+}
+testenv -m compileall -q app.py exposibot tests migrations scripts
+testenv -m unittest discover -s tests -v
+testenv -m flask --app app db upgrade
+testenv -m flask --app app db current
+testenv - <<'PY'
 from app import app
+from exposibot.extensions import db
+from sqlalchemy import inspect
+with app.app_context():
+    inspector = inspect(db.engine)
+    for table in ("users", "sermons"):
+        assert table in inspector.get_table_names(), table
 with app.test_client() as client:
-    health = client.get('/healthz')
-    ready = client.get('/readyz')
-    assert health.status_code == 200, health.status_code
-    assert ready.status_code == 200, ready.status_code
-print('Health/readiness checks: OK')
+    for endpoint in ("/healthz", "/readyz"):
+        result = client.get(endpoint)
+        assert result.status_code == 200, endpoint
+    assert client.get("/login").status_code == 200
+print("Banco sintético, migração, login e readiness: OK")
 PY
 
-printf '\nDeploy de código concluído.\n'
+if "$CHECK_ONLY"; then
+    echo "Pré-validação concluída. Banco real e aplicação publicada não foram alterados."
+    exit 0
+fi
+
+# Snapshot the ACTUAL configured DB after tests, before migrations.
+"$PYTHON" -m scripts.backup_sqlite "${BACKUP_ARGS[@]}"
+"$PYTHON" -m flask --app app db upgrade
+"$PYTHON" -m flask --app app db current
+"$PYTHON" - <<'PY'
+from app import app
+from exposibot.extensions import db
+from sqlalchemy import inspect
+with app.app_context():
+    inspector = inspect(db.engine)
+    wanted = {table.name: {column.name for column in table.columns} for table in db.metadata.sorted_tables}
+    for table, columns in wanted.items():
+        assert table in inspector.get_table_names(), f"Tabela ausente: {table}"
+        assert columns <= {column["name"] for column in inspector.get_columns(table)}, f"Esquema incompleto: {table}"
+with app.test_client() as client:
+    for endpoint in ("/healthz", "/readyz"):
+        assert client.get(endpoint).status_code == 200, endpoint
+print("Esquema e health/readiness checks: OK")
+PY
+
+printf '\nDeploy de código validado (sem Reload automático).\n'
 printf 'Virtualenv usado: %s\n' "$VENV_PATH"
-printf 'No painel Web do PythonAnywhere, confirme que o campo Virtualenv aponta para esse diretório e então clique em Reload.\n'
+printf 'Confirme no painel Web do PythonAnywhere o mesmo virtualenv, e só então clique em Reload.\n'

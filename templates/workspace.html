@@ -5,29 +5,33 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/workspace.css') }}">
 {% endblock %}
 {% block content %}
-<div id="workspace-app" data-sermon-id="{{ sermon.id }}" data-csrf-token="{{ csrf_token() }}">
+<div id="workspace-app" data-sermon-id="{{ sermon.id }}" data-csrf-token="{{ csrf_token() }}" data-updated-at="{{ sermon.updated_at.isoformat() if sermon.updated_at else '' }}">
     <header class="app-header workspace-header">
         <div class="brand">
-            <a href="{{ url_for('dashboard.dashboard') }}">← Meus Sermões</a>
+            <a data-save-before-nav href="{{ url_for('dashboard.dashboard') }}">← Meus Sermões</a>
             <span>/ {{ sermon.display_title() }}</span>
         </div>
         <div class="right">
-            <span id="autosave-indicator" aria-live="polite"></span>
-            <div class="tabs" role="tablist" aria-label="Etapas do sermão">
-                <button type="button" class="tab-btn active" data-tab="research" data-show-tab="research">1. Pesquisa</button>
-                <button type="button" class="tab-btn" data-tab="outline" data-show-tab="outline">2. Esboço</button>
+            <div class="save-controls">
+                <span id="autosave-indicator" role="status" aria-live="polite">Sem alterações</span>
+                <button type="button" id="retry-save" hidden class="save-action">Tentar salvar</button>
+                <button type="button" id="recover-draft" hidden class="save-action">Baixar rascunho local</button>
             </div>
-            <a class="btn btn-gold" href="{{ url_for('dashboard.preview', sermon_id=sermon.id) }}" target="_blank" rel="noopener">Preview / Baixar</a>
+            <div class="tabs" role="tablist" aria-label="Etapas do sermão">
+                <button type="button" id="research-tab" class="tab-btn active" role="tab" aria-selected="true" aria-controls="tab-research" tabindex="0" data-tab="research" data-show-tab="research">1. Pesquisa</button>
+                <button type="button" id="outline-tab" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-outline" tabindex="-1" data-tab="outline" data-show-tab="outline">2. Esboço</button>
+            </div>
+            <a class="btn btn-gold" href="{{ url_for('dashboard.preview', sermon_id=sermon.id) }}" data-save-before-nav target="_blank" rel="noopener">Preview / Baixar</a>
         </div>
     </header>
 
     <main class="workspace-main">
-        <section id="tab-research" class="tab-panel active">
+        <section id="tab-research" class="tab-panel active" role="tabpanel" aria-labelledby="research-tab">
             <div class="column">
                 <div class="panel-header">Texto e Ferramentas</div>
                 <div class="input-area">
                     <label for="bible-ref">Referência bíblica</label>
-                    <input type="text" id="bible-ref" placeholder="Ex.: Romanos 8:28-30" value="{{ sermon.reference or '' }}" autocomplete="off">
+                    <input type="text" id="bible-ref" placeholder="Ex.: Romanos 8:28-30" value="{{ sermon.reference or '' }}" autocomplete="off" maxlength="255">
                     <details class="bible-picker">
                         <summary>Selecionar livro, capítulo e versículos</summary>
                         <div class="bible-picker-grid">
@@ -52,7 +56,7 @@
                         <p class="picker-status" id="bible-picker-status" aria-live="polite"></p>
                     </details>
                 </div>
-                <div id="passage-panel" hidden></div>
+                <div id="passage-panel" hidden aria-live="polite"></div>
                 <div class="tools-grid">
                     {% for tipo, label in [
                         ('Dados Geográficos', '📍 Geografia'),
@@ -74,33 +78,46 @@
 
             <div class="column">
                 <div class="panel-header">Resultado da Análise</div>
-                <div class="ai-display" id="ai-output" aria-live="polite">
+                <aside class="audit-notice" aria-label="Limitações da pesquisa">
+                    <strong>Pesquisa assistida por IA — não validada.</strong>
+                    A IA pode errar. A seleção de fontes reformadas clássicas e contemporâneas não garante fidelidade de cada afirmação.
+                    Confira os links, a citação exata, a autoria, o contexto e o texto original antes de incorporar. Evidências insuficientes não significam inexistência de fontes.
+                </aside>
+                <div class="ai-display" id="ai-output" aria-live="polite" aria-busy="false">
                     <p>Digite a referência à esquerda e selecione uma lente de análise.</p>
                 </div>
                 <div class="ai-footer">
-                    <span id="loading" hidden>Consultando fontes…</span>
-                    <button type="button" id="incorporate-note" class="btn btn-accent">Incorporar às notas →</button>
+                    <span id="loading" role="status" hidden>Consultando fontes…</span>
+                    <button type="button" id="incorporate-note" class="btn btn-accent" disabled>Incorporar às notas →</button>
                 </div>
             </div>
 
             <div class="column">
                 <div class="panel-header">Material Coletado</div>
                 <div class="notes-area" id="staged-content">
+                    <p class="notes-guidance">Material coletado, ainda não validado. Registro não equivale a aprovação; verifique as fontes antes de usá-las.</p>
                     {% for note in sermon.research_notes or [] %}
-                    <div class="note-item">
+                    <div class="note-item" data-note-index="{{ loop.index0 }}">
                         <span class="note-tag">[{{ note.tipo }}]</span>
                         <div class="note-body">{{ note.markdown | markdown }}</div>
+                        <button type="button" class="btn-link-danger remove-note">Remover nota</button>
                     </div>
                     {% endfor %}
                 </div>
-                <div class="action-area">
+                <div class="action-area research-actions">
+                    <a class="btn btn-muted full-width" href="{{ url_for('dashboard.download_research_docx', sermon_id=sermon.id) }}" data-save-before-nav data-download>Baixar pesquisa DOCX</a>
                     <button type="button" class="btn btn-success full-width" data-show-tab="outline">Ir para esboço ➜</button>
                 </div>
             </div>
         </section>
 
-        <section id="tab-outline" class="tab-panel">
+        <section id="tab-outline" class="tab-panel" role="tabpanel" aria-labelledby="outline-tab" hidden>
             <div class="form-container">
+                <aside class="audit-notice outline-audit" aria-label="Limitações e responsabilidade pelo sermão">
+                    <strong>Rascunho assistido por IA — revisão humana obrigatória.</strong>
+                    O conteúdo pode conter erros, omissões e interpretações inadequadas. Confira o texto bíblico e as fontes originais, audite pessoalmente a exegese, a doutrina, as aplicações e as ilustrações antes do púlpito. A responsabilidade editorial, exegética e pastoral é do autor/pregador.
+                </aside>
+                <p id="suggest-status" role="status" class="suggest-status" hidden></p>
                 <div class="section-head">
                     <div class="section-title first">Estrutura Fundamental</div>
                     <button type="button" id="suggest-sermon" class="btn btn-ai-suggest">✨ Sugestão da IA</button>
@@ -108,19 +125,19 @@
 
                 <div class="form-group">
                     <label for="ict">Ideia Central do Texto (ICT)</label>
-                    <input type="text" id="ict" data-save-field value="{{ sermon.outline.get('ict', '') }}" placeholder="O que o autor comunicou aos primeiros destinatários?">
+                    <input type="text" id="ict" data-save-field maxlength="2000" value="{{ sermon.outline.get('ict', '') }}" placeholder="O que o autor comunicou aos primeiros destinatários?">
                 </div>
                 <div class="form-group">
                     <label for="tese">Tese / Proposição</label>
-                    <input type="text" id="tese" data-save-field value="{{ sermon.outline.get('tese', '') }}" placeholder="A mesma verdade contextualizada para hoje">
+                    <input type="text" id="tese" data-save-field maxlength="2000" value="{{ sermon.outline.get('tese', '') }}" placeholder="A mesma verdade contextualizada para hoje">
                 </div>
                 <div class="form-group">
                     <label for="fcd">Foco da Condição Decaída (FCD)</label>
-                    <textarea id="fcd" data-save-field rows="3" placeholder="Qual condição humana torna esta passagem necessária?">{{ sermon.outline.get('fcd', '') }}</textarea>
+                    <textarea id="fcd" data-save-field maxlength="4000" rows="3" placeholder="Qual condição humana torna esta passagem necessária?">{{ sermon.outline.get('fcd', '') }}</textarea>
                 </div>
                 <div class="form-group">
                     <label for="proposito-redentivo">Propósito redentivo</label>
-                    <textarea id="proposito-redentivo" data-save-field rows="3" placeholder="Como a graça de Deus responde ao FCD e conduz legitimamente a Cristo?">{{ sermon.outline.get('proposito_redentivo', '') }}</textarea>
+                    <textarea id="proposito-redentivo" data-save-field maxlength="4000" rows="3" placeholder="Como a graça de Deus responde ao FCD e conduz legitimamente a Cristo?">{{ sermon.outline.get('proposito_redentivo', '') }}</textarea>
                 </div>
 
                 <div class="form-grid-2">
@@ -135,14 +152,14 @@
                     </div>
                     <div class="form-group">
                         <label for="prop-especifico">Propósito Específico</label>
-                        <input type="text" id="prop-especifico" data-save-field value="{{ sermon.outline.get('proposito_especifico', '') }}" placeholder="Que resposta se espera dos ouvintes?">
+                        <input type="text" id="prop-especifico" data-save-field maxlength="4000" value="{{ sermon.outline.get('proposito_especifico', '') }}" placeholder="Que resposta se espera dos ouvintes?">
                     </div>
                 </div>
 
                 <div class="section-title">Corpo do Sermão</div>
                 <div class="form-group">
                     <label for="intro">Introdução</label>
-                    <textarea id="intro" data-save-field rows="5" placeholder="Necessidade, tensão e condução à tese">{{ sermon.outline.get('intro', '') }}</textarea>
+                    <textarea id="intro" data-save-field maxlength="12000" rows="5" placeholder="Necessidade, tensão e condução à tese">{{ sermon.outline.get('intro', '') }}</textarea>
                 </div>
 
                 <div id="points-container"></div>
@@ -151,18 +168,18 @@
                 <div class="section-title">Cristo e conclusão</div>
                 <div class="form-group">
                     <label for="conexao-cristocentrica">Conexão Cristocêntrica</label>
-                    <textarea id="conexao-cristocentrica" data-save-field rows="4" placeholder="Conexão legítima da passagem com Cristo">{{ sermon.outline.get('conexao_cristocentrica', '') }}</textarea>
+                    <textarea id="conexao-cristocentrica" data-save-field maxlength="8000" rows="4" placeholder="Conexão legítima da passagem com Cristo">{{ sermon.outline.get('conexao_cristocentrica', '') }}</textarea>
                 </div>
                 <div class="form-group">
                     <label for="conclusao">Conclusão</label>
-                    <textarea id="conclusao" data-save-field rows="5" placeholder="Retome a tese e conduza à resposta na graça">{{ sermon.outline.get('conclusao', '') }}</textarea>
+                    <textarea id="conclusao" data-save-field maxlength="12000" rows="5" placeholder="Retome a tese e conduza à resposta na graça">{{ sermon.outline.get('conclusao', '') }}</textarea>
                 </div>
             </div>
         </section>
     </main>
 
-    <textarea id="initial-research" hidden>{{ (sermon.research_notes or []) | tojson }}</textarea>
-    <textarea id="initial-outline" hidden>{{ (sermon.outline or {}) | tojson }}</textarea>
+    <script id="initial-research" type="application/json">{{ (sermon.research_notes or []) | tojson }}</script>
+    <script id="initial-outline" type="application/json">{{ (sermon.outline or {}) | tojson }}</script>
 </div>
 {% endblock %}
 {% block scripts %}
