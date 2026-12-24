@@ -56,6 +56,19 @@ def _export_outline(raw):
     return outline
 
 
+def _final_outline(raw):
+    """Esboço para o sermão final: tópico sem nenhum texto não sai nem ocupa um número.
+
+    A tela de edição usa _export_outline, para que o tópico em branco continue lá.
+    """
+    outline = _export_outline(raw)
+    if "topicos" in outline:
+        outline["topicos"] = [
+            point for point in outline["topicos"] if any(text.strip() for text in point.values())
+        ]
+    return outline
+
+
 def _markdown_text(value):
     # Render user-entered sermon fields as literal text: do not export raw HTML or
     # link syntax that another Markdown viewer could execute.
@@ -109,7 +122,7 @@ def delete_sermon(sermon_id):
 @login_required
 def preview(sermon_id):
     sermon = _get_owned_sermon(sermon_id)
-    outline = _export_outline(sermon.outline)
+    outline = _final_outline(sermon.outline)
     return render_template(
         "sermon_preview.html",
         sermon=sermon,
@@ -119,7 +132,7 @@ def preview(sermon_id):
 
 
 def _build_docx(sermon):
-    outline = _export_outline(sermon.outline)
+    outline = _final_outline(sermon.outline)
     document = Document()
     style = document.styles["Normal"]
     style.font.name = "Times New Roman"
@@ -338,7 +351,7 @@ def download_research_docx(sermon_id):
 @login_required
 def download_md(sermon_id):
     sermon = _get_owned_sermon(sermon_id)
-    outline = _export_outline(sermon.outline)
+    outline = _final_outline(sermon.outline)
     outline = {key: _markdown_text(value) if key != "topicos" else [
         {field: _markdown_text(text) for field, text in point.items()} for point in value
     ] for key, value in outline.items()}
