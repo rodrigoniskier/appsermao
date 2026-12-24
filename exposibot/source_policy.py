@@ -85,6 +85,10 @@ class InsufficientSources(Exception):
     """The retriever could not provide a usable classical and contemporary corpus."""
 
 
+class NoEvidenceFound(InsufficientSources):
+    """The search worked, but one category returned no usable excerpt."""
+
+
 @dataclass(frozen=True)
 class SourceResult:
     category: str
@@ -289,7 +293,7 @@ def retrieve_reformed_sources(client, query):
             if selected:
                 break
         if not selected:
-            raise InsufficientSources(
+            raise NoEvidenceFound(
                 "Não encontrei trechos suficientes de fontes reformadas "
                 f"({CATEGORY_LABELS[category].lower()}) nesta consulta. "
                 "Nenhuma análise foi gerada. Refine a referência ou tente novamente."

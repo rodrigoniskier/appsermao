@@ -9,6 +9,5 @@ groq>=0.37.1,<1
 google-genai>=2.34,<3
 tavily-python>=0.8.5,<1
 Markdown>=3.8,<4
-requests>=2.32,<3
 pydantic>=2.13,<3
 nh3>=0.3,<1

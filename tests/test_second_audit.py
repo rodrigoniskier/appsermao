@@ -13,6 +13,7 @@ from sqlalchemy import text
 from exposibot import _local_datetime, ai_providers, ai_service, bible, create_app
 from exposibot.extensions import db
 from exposibot.models import Sermon, User
+from exposibot.research_audit import ResearchRejected, audit_research, render_research
 from exposibot.routes_dashboard import _add_markdown_to_docx
 from exposibot.source_policy import CLASSICAL, CONTEMPORARY, SourceResult
 
@@ -190,7 +191,7 @@ class SecondAuditCase(unittest.TestCase):
 
     def test_passage_cache_survives_saving_the_same_reference(self):
         sid = self.sermon(reference="João 1", research_notes=[], outline={})
-        with patch("exposibot.bible.fetch_passage", return_value={"version": "NVI", "text": "fictício"}):
+        with patch("exposibot.bible.fetch_passage", return_value={"version": bible.VERSION, "text": "fictício"}):
             self.client.get(f"/api/passage?ref=João 3.16&sermon_id={sid}")
         self.assertEqual(self.patch_sermon(sid, {"reference": "João 3.16"}).status_code, 200)
         self.assertEqual(self.stored(sid).cache["reference"], "João 3.16")
@@ -209,15 +210,16 @@ class SecondAuditCase(unittest.TestCase):
             "Primeira parte aqui [F1].\n\n---\n\nSegunda parte aqui [F2].": "[F2]",
         }.items():
             with self.subTest(answer=answer):
-                self.assertIn(expected, ai_service._validate_research(answer, SOURCES))
+                self.assertIn(expected, audit_research(answer, SOURCES).body)
         for answer in (
             "Tese com link [F1](https://evil.example) e fonte [F2].",
             "Tese com link [F1](javascript:alert(1)) e fonte [F2].",
             "Tese com link [F1](//evil.example/a) e fonte [F2].",
-            "**Bibliografia**\n\nTese das duas fontes [F1] [F2].",
         ):
-            with self.subTest(rejected=answer), self.assertRaises(ai_service.ResearchRejected):
-                ai_service._validate_research(answer, SOURCES)
+            with self.subTest(link=answer):
+                self.assertEqual(audit_research(answer, SOURCES).body, "Tese com link [F1] e fonte [F2].")
+        with self.assertRaises(ResearchRejected):
+            audit_research("**Bibliografia**\n\nObra citada pelo modelo [F1] [F2].", SOURCES)
 
     def test_gemini_budget_leaves_room_for_reasoning(self):
         client = Mock()
@@ -247,7 +249,7 @@ class SecondAuditCase(unittest.TestCase):
 
     # --- Word -----------------------------------------------------------
     def test_word_export_keeps_links_and_plain_characters(self):
-        result = ai_service._validate_research("Tese das duas fontes [F1] [F2].", SOURCES)
+        result = render_research(audit_research("Tese das duas fontes [F1] [F2].", SOURCES))
         document = Document()
         _add_markdown_to_docx(document, result + "\n\nPalavra _hesed_ e **graça** em snake_case_x.")
         output = io.BytesIO()

@@ -1,13 +1,19 @@
-"""Texto bíblico e metadados para seleção guiada de passagens."""
+"""Texto bíblico e metadados para seleção guiada de passagens.
 
-import os
+O texto é a Bíblia Livre, gravada em exposibot/data/biblia_livre: o aplicativo não depende de
+nenhum serviço externo para mostrar a passagem (a API usada antes foi desligada em 01/08/2026).
+"""
+
+import json
+import logging
 import re
 import unicodedata
+from functools import lru_cache
+from pathlib import Path
 
-import requests
-
-BASE_URL = "https://www.abibliadigital.com.br/api"
-DEFAULT_VERSION = "nvi"
+logger = logging.getLogger(__name__)
+VERSION = "Bíblia Livre"
+DATA_DIR = Path(__file__).resolve().parent / "data" / "biblia_livre"
 
 BOOK_CATALOG = [
     ("Gênesis", "gn", 50), ("Êxodo", "ex", 40), ("Levítico", "lv", 27),
@@ -123,71 +129,57 @@ def canonical_reference(book_abbr, chapter, v_start=None, v_end=None):
     return ref
 
 
-def fetch_chapter(book, chapter, version=DEFAULT_VERSION, timeout=6):
+@lru_cache(maxsize=8)
+def _load_book(book):
+    with open(DATA_DIR / f"{book}.json", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def fetch_chapter(book, chapter):
     if book not in CHAPTERS_BY_ABBR:
         return None
     try:
         chapter = int(chapter)
     except (ValueError, TypeError):
         return None
-    if not 1 <= chapter <= CHAPTERS_BY_ABBR[book] or version not in {"nvi", "acf", "ra", "kjv", "bbe"}:
+    if not 1 <= chapter <= CHAPTERS_BY_ABBR[book]:
         return None
-    headers = {}
-    token = os.getenv("BIBLE_API_TOKEN")
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
     try:
-        response = requests.get(
-            f"{BASE_URL}/verses/{version}/{book}/{int(chapter)}",
-            headers=headers,
-            timeout=timeout,
-            allow_redirects=False,
-        )
-        response.raise_for_status()
-        if response.status_code != 200:
-            return None
-        data = response.json()
-        if not isinstance(data, dict):
-            return None
-        verses = data.get("verses")
-        if not isinstance(verses, list) or not 1 <= len(verses) <= 176:
-            return None
-        validated = []
-        last = 0
-        for item in verses:
-            if not isinstance(item, dict):
-                return None
-            number = item.get("number")
-            content = item.get("text")
-            if (type(number) is not int or not last < number <= 176
-                    or not isinstance(content, str) or not content.strip() or len(content) > 8000):
-                return None
-            validated.append({"number": number, "text": content})
-            last = number
-        # Missing verse numbers can be legitimate in a translation; do not silently
-        # present an incomplete interval as the complete selected passage below.
-        return {
-            "version": version.upper(),
-            "book": book,
-            "chapter": chapter,
-            "verses": validated,
-        }
-    except (requests.RequestException, ValueError, TypeError, KeyError):
+        verses = _load_book(book)[chapter - 1]
+    except (OSError, ValueError, IndexError):
+        logger.warning("Arquivo da Bíblia ausente ou inválido: %s.json", book)
         return None
+    return {
+        "version": VERSION,
+        "book": book,
+        "chapter": chapter,
+        "verses": [{"number": number, "text": text} for number, text in enumerate(verses, 1)],
+    }
 
 
-def fetch_passage(reference, version=DEFAULT_VERSION, timeout=6):
+def fetch_passage(reference):
     parsed = parse_reference(reference)
     if not parsed:
         return None
     book, chapter, v_start, v_end = parsed
-    chapter_data = fetch_chapter(book, chapter, version=version, timeout=timeout)
+    chapter_data = fetch_chapter(book, chapter)
     if not chapter_data:
         return None
     verses = chapter_data["verses"]
     if v_start is not None:
         verses = [v for v in verses if v_start <= v["number"] <= v_end]
+        # Nunca apresentar um intervalo incompleto como se fosse a passagem inteira.
         if [v["number"] for v in verses] != list(range(v_start, v_end + 1)):
             return None
     text = "\n".join(f"{v['number']}. {v['text']}" for v in verses)
-    return {"version": version.upper(), "text": text}
+    return {"version": VERSION, "text": text}
+
+
+def missing_passage_message(reference):
+    """Explica por que uma referência bem escrita não tem texto."""
+    parsed = parse_reference(reference)
+    chapter_data = parsed and fetch_chapter(parsed[0], parsed[1])
+    if not chapter_data:
+        return "O texto bíblico não pôde ser lido no servidor. Atualize o aplicativo ou consulte a sua Bíblia."
+    total = len(chapter_data["verses"])
+    return f"{canonical_reference(parsed[0], parsed[1])} tem {total} versículos. Confira os números da referência."
