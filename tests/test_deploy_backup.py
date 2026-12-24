@@ -1,6 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 from scripts.backup_sqlite import backup_sqlite
@@ -20,7 +21,9 @@ class DeploymentBackupTests(unittest.TestCase):
                 conn.execute("INSERT INTO sample VALUES ('not committed')")
                 # Online backup must capture the committed view while the writer is open.
                 target = backup_sqlite(original, root / "backups")
-                with sqlite3.connect(target) as copy:
+                # "with connect()" só encerra a transação. Em discos de rede (PythonAnywhere),
+                # apagar um arquivo ainda aberto deixa um resto oculto e a pasta não sai.
+                with closing(sqlite3.connect(target)) as copy:
                     self.assertEqual(copy.execute("SELECT value FROM sample").fetchall(), [("committed",)])
                     self.assertEqual(copy.execute("PRAGMA quick_check").fetchone(), ("ok",))
                 self.assertEqual(target.stat().st_mode & 0o777, 0o600)
@@ -64,6 +67,8 @@ class DeploymentBackupTests(unittest.TestCase):
                 self.assertEqual(db.session.execute(text("SELECT version_num FROM alembic_version")).scalar_one(),
                                  "20260908_01")
                 db.session.remove()
+                # Fecha o arquivo antes de a pasta temporária ser apagada (discos de rede).
+                db.engine.dispose()
 
     def test_missing_original_does_not_create_empty_backup(self):
         with tempfile.TemporaryDirectory() as tmp:
