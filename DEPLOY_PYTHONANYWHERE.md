@@ -1,59 +1,99 @@
-# Atualização no PythonAnywhere
+# Atualização do ExposiBot no PythonAnywhere
 
 ## Pré-requisitos
 
-O arquivo `~/mysite/.env` deve permanecer fora do Git e conter, no mínimo:
+O aplicativo em produção usa `~/mysite`; preserve o arquivo `.env`, o banco de dados original
+e a configuração do WSGI/Web. Não copie `.env.example` sobre `.env`. Nunca publique credenciais.
+Mantenha a configuração de produção e o segredo de sessão já existente:
 
-```env
-APP_ENV=production
-SECRET_KEY=<chave longa e aleatória>
-GEMINI_API_KEY=<se usada>
-GROQ_API_KEY=<se usada>
-TAVILY_API_KEY=<se usada>
-GEMINI_MODEL=gemini-3.8-flash
-RATELIMIT_STORAGE_URI=memory://
-```
-
-`DATABASE_URL` pode ficar ausente enquanto o projeto usar o SQLite existente em `instance/exposibot.db`.
+- `APP_ENV=production`, `SECRET_KEY` forte e privada.
+- Pelo menos uma chave de modelo configurada (`GEMINI_API_KEY` ou `GROQ_API_KEY`).
+- **`TAVILY_API_KEY` agora é necessária para pesquisar fontes automaticamente.**
+  Sem serviço de busca disponível e resultados nas duas categorias, a IA não gera pesquisa
+  supostamente documentada. A edição manual de notas e esboços continua disponível.
+- `DATABASE_URL`: preserve o valor atual. Se não estiver definido, usa-se o SQLite local
+  `instance/exposibot.db`.
+- `ALLOW_REGISTRATION=false` é recomendado se o painel for de uso pessoal. O padrão preserva
+  o cadastro existente; a opção não desativa o login de usuários cadastrados.
+- `RATELIMIT_STORAGE_URI`: `memory://` para um único processo; várias instâncias precisam de
+  armazenamento compartilhado já autorizado. Não contrate serviço adicional sem decisão do responsável.
 
 ## Atualização normal
 
-No Bash Console do PythonAnywhere:
+No Bash Console do PythonAnywhere, primeiro confira o repositório e alterações locais:
 
 ```bash
 cd ~/mysite
-git status
-git pull origin main
-bash scripts/deploy_pythonanywhere.sh
+git status --short
+git branch --show-current
+git log -1 --oneline
 ```
 
-Não é necessário executar `source venv/bin/activate`. O script detecta um virtualenv ativo ou um `venv`/`.venv` existente. Se nenhum existir, cria automaticamente `~/mysite/.venv` e executa todo o deploy dentro dele, evitando alterar os pacotes Python compartilhados da conta.
+Se houver alterações **rastreadas**, pare e preserve-as antes de atualizar. Não execute
+`git reset --hard`, `git clean` ou sobrescreva arquivos de produção. Anote o commit anterior.
+Em seguida, quando a árvore rastreada estiver limpa e o branch atual for `main`:
+
+```bash
+cd ~/mysite
+test "$(git branch --show-current)" = main && \
+  test -z "$(git status --porcelain --untracked-files=no)" && \
+  git pull --ff-only origin main && \
+  bash scripts/deploy_pythonanywhere.sh
+```
+
+Não é necessário ativar um virtualenv manualmente se já houver `.venv` ou `venv` local.
+Se o virtualenv do Web for diferente, ative **o virtualenv correto do ExposiBot** antes de executar
+o script. O script respeita um virtualenv ativo e não instala pacotes no ambiente global.
+Em uma instalação sem virtualenv, cria `.venv` no projeto, com Python 3.11 ou superior.
 
 O script:
 
-1. cria backup do SQLite quando ele existir;
-2. seleciona/cria o virtualenv isolado do projeto;
-3. atualiza dependências dentro desse virtualenv;
-4. compila o código;
-5. executa toda a suíte de testes;
-6. executa as migrações Alembic/Flask-Migrate;
-7. verifica `/healthz` e `/readyz`.
+1. atualiza dependências compatíveis no virtualenv selecionado, sem alterar os secrets;
+2. executa `pip check`, compilação, todos os testes e uma migração em SQLite temporário
+   com chaves falsas/ausentes e ambiente isolado;
+3. cria **cópia consistente do banco SQLite realmente configurado**, inclusive dados
+   confirmados em WAL, com verificação de integridade e permissão restrita; para banco externo,
+   exige confirmação explícita de que o backup foi feito e verificado;
+4. executa migrações e confirma o esquema e indicadores de saúde no ambiente de produção;
+5. finaliza sem recarregar automaticamente o aplicativo.
 
-Depois, abra a aba **Web** do PythonAnywhere. No campo **Virtualenv**, confirme que está configurado o mesmo diretório exibido pelo script (normalmente `/home/niskierrodrigo/mysite/.venv`) e clique em **Reload**.
+O modo `bash scripts/deploy_pythonanywhere.sh --check-only` executa a pré-validação e
+instala/atualiza dependências, mas não abre nem migra o banco real. Se as dependências já estiverem
+corretas, pode-se acrescentar `--skip-install`. As verificações não chamam APIs reais.
 
-## Primeira atualização desta versão
+Se estiver instalando em um local **novo e vazio**, e apenas nessa situação, use `--allow-new-db`.
+Se utilizar banco externo, faça e teste um backup com as ferramentas do provedor; somente então
+execute com `--external-db-backup-confirmed`. Não utilize essas opções para contornar erros de uma
+instalação existente.
 
-Esta versão substitui `db.create_all()` por migrações versionadas. A migração-base é idempotente: se `users` e `sermons` já existirem, ela preserva os dados e registra o estado atual do esquema.
+## Após validação
 
-Não apague `instance/exposibot.db` e não copie o `.env.example` sobre o `.env` de produção.
+Abra a aba **Web** do PythonAnywhere, confira que o campo **Virtualenv** corresponde exatamente
+ao caminho exibido pelo script e clique em **Reload** somente se tudo passou.
+Não altere o WSGI, o domínio, o volume ou a conta.
 
-## Verificação após o Reload
-
-Confirme:
+Verifique:
 
 ```bash
 curl -fsS https://niskierrodrigo.pythonanywhere.com/healthz
 curl -fsS https://niskierrodrigo.pythonanywhere.com/readyz
 ```
 
-As respostas esperadas são `{"status":"ok"}` e `{"status":"ready"}`.
+As respostas esperadas são `{"status":"ok"}` e `{"status":"ready"}`. Esses indicadores não provam
+que o serviço externo de busca/modelos está disponível. Faça um ensaio com passagem fictícia ou
+pública, sem informações pastorais confidenciais, verificando os links das duas categorias.
+Não faça buscas de teste em massa (limites e preços dos provedores podem mudar).
+A [lista pública de acesso do PythonAnywhere](https://www.pythonanywhere.com/whitelist/),
+consultada em 24/12/2026, inclui `api.tavily.com`, `api.groq.com` e `.googleapis.com`.
+Isso é evidência de configuração geral, não confirmação de disponibilidade no seu processo,
+de suas chaves/cotas nem dos resultados. Não tente contornar bloqueios do provedor.
+
+## Se algo falhar
+
+- Não clique em Reload. Preserve o log sem chaves, o commit anterior e o backup indicado.
+- Não apague arquivos no diretório `instance/`, não execute `flask db downgrade` às cegas
+  e não substitua o banco ativo enquanto o serviço estiver operando.
+- Esta atualização não requer migração destrutiva nova. Para retornar ao código anterior,
+  preserve alterações locais e confirme o commit anotado e a compatibilidade do ambiente.
+  Restauração de backup deve ocorrer em manutenção, com serviço parado, e ser verificada
+  antes de restabelecer acesso; não restaure automaticamente apenas por falha de API.

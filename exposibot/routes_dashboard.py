@@ -1,3 +1,4 @@
+import html
 import re
 from io import BytesIO
 
@@ -8,11 +9,14 @@ from flask_login import current_user, login_required
 
 from exposibot.extensions import db
 from exposibot.models import Sermon
+from exposibot.security import AUDIT_NOTICE, safe_document_text
 
 bp = Blueprint("dashboard", __name__)
 
 
 def _get_owned_sermon(sermon_id):
+    if not 0 < sermon_id < 2**63:
+        abort(404)
     sermon = db.session.get(Sermon, sermon_id)
     if not sermon or sermon.user_id != current_user.id:
         abort(404)
@@ -20,17 +24,26 @@ def _get_owned_sermon(sermon_id):
 
 
 def _render_workspace(sermon):
-    """Render the workspace and add the research export control without duplicating template chrome."""
-    html = render_template("workspace.html", sermon=sermon)
-    marker = '<div class="action-area">'
-    export_url = url_for("dashboard.download_research_docx", sermon_id=sermon.id)
-    export_control = (
-        f'{marker}<div class="form-group">'
-        f'<a class="btn btn-muted full-width" href="{export_url}" '
-        'target="_blank" rel="noopener">Exportar pesquisa (.docx)</a>'
-        "</div>"
-    )
-    return html.replace(marker, export_control, 1)
+    return render_template("workspace.html", sermon=sermon)
+
+
+def _export_outline(raw):
+    """Tolerate legacy malformed/null values in downloads without writing them back."""
+    if not isinstance(raw, dict):
+        return {}
+    outline = {key: safe_document_text(value) for key, value in raw.items() if key != "topicos"}
+    points = raw.get("topicos", [])
+    outline["topicos"] = [
+        {key: safe_document_text(value) for key, value in point.items()}
+        for point in points if isinstance(point, dict)
+    ] if isinstance(points, list) else []
+    return outline
+
+
+def _markdown_text(value):
+    # Render user-entered sermon fields as literal text: do not export raw HTML or
+    # link syntax that another Markdown viewer could execute.
+    return html.escape(safe_document_text(value), quote=False).replace("\\", "\\\\").replace("[", "\\[").replace("]", "\\]")
 
 
 @bp.route("/")
@@ -80,7 +93,7 @@ def delete_sermon(sermon_id):
 @login_required
 def preview(sermon_id):
     sermon = _get_owned_sermon(sermon_id)
-    outline = sermon.outline or {}
+    outline = _export_outline(sermon.outline)
     return render_template(
         "sermon_preview.html",
         sermon=sermon,
@@ -90,14 +103,15 @@ def preview(sermon_id):
 
 
 def _build_docx(sermon):
-    outline = sermon.outline or {}
+    outline = _export_outline(sermon.outline)
     document = Document()
     style = document.styles["Normal"]
     style.font.name = "Times New Roman"
     style.font.size = Pt(12)
 
     document.add_heading("Esboço de Pregação Expositiva", 0)
-    document.add_paragraph(f"Texto Base: {sermon.reference}")
+    document.add_paragraph(AUDIT_NOTICE)
+    document.add_paragraph(f"Texto Base: {safe_document_text(sermon.reference)}")
     document.add_paragraph(f"ICT: {outline.get('ict', '')}")
     document.add_paragraph(f"Tese: {outline.get('tese', '')}")
     if outline.get("fcd"):
@@ -190,7 +204,7 @@ def _add_markdown_to_docx(document, markdown_text):
             paragraph = document.add_paragraph()
             _add_inline_markdown(paragraph, text)
 
-    normalized = str(markdown_text or "").replace("\r\n", "\n").replace("\r", "\n")
+    normalized = safe_document_text(markdown_text).replace("\r\n", "\n").replace("\r", "\n")
     for raw_line in normalized.split("\n"):
         line = raw_line.strip()
         if not line:
@@ -228,20 +242,23 @@ def _add_markdown_to_docx(document, markdown_text):
 
 def _build_research_docx(sermon):
     notes = sermon.research_notes or []
+    if not isinstance(notes, list):
+        notes = [{"tipo": "Registro legado — conferir", "markdown": safe_document_text(notes)}]
     document = Document()
     style = document.styles["Normal"]
     style.font.name = "Times New Roman"
     style.font.size = Pt(12)
 
     document.add_heading("Material de Pesquisa", 0)
+    document.add_paragraph(AUDIT_NOTICE)
 
     sermon_line = document.add_paragraph()
     sermon_line.add_run("Sermão: ").bold = True
-    sermon_line.add_run(sermon.display_title())
+    sermon_line.add_run(safe_document_text(sermon.display_title()))
 
     reference_line = document.add_paragraph()
     reference_line.add_run("Texto base: ").bold = True
-    reference_line.add_run(sermon.reference or "Não informado")
+    reference_line.add_run(safe_document_text(sermon.reference or "Não informado"))
 
     count_line = document.add_paragraph()
     count_line.add_run("Itens coletados: ").bold = True
@@ -251,7 +268,9 @@ def _build_research_docx(sermon):
         document.add_paragraph("Nenhum material de pesquisa foi incorporado até o momento.")
     else:
         for index, note in enumerate(notes, start=1):
-            tipo = str(note.get("tipo") or "Nota de pesquisa")
+            if not isinstance(note, dict):
+                note = {"tipo": "Registro legado — conferir", "markdown": safe_document_text(note)}
+            tipo = safe_document_text(note.get("tipo") or "Nota de pesquisa")
             document.add_heading(f"{index}. {tipo}", level=1)
             _add_markdown_to_docx(document, note.get("markdown", ""))
 
@@ -290,12 +309,17 @@ def download_research_docx(sermon_id):
 @login_required
 def download_md(sermon_id):
     sermon = _get_owned_sermon(sermon_id)
-    outline = sermon.outline or {}
+    outline = _export_outline(sermon.outline)
+    outline = {key: _markdown_text(value) if key != "topicos" else [
+        {field: _markdown_text(text) for field, text in point.items()} for point in value
+    ] for key, value in outline.items()}
 
     lines = [
-        f"# {sermon.display_title()}",
+        f"# {_markdown_text(sermon.display_title())}",
         "",
-        f"**Texto Base:** {sermon.reference}",
+        f"> {AUDIT_NOTICE}",
+        "",
+        f"**Texto Base:** {_markdown_text(sermon.reference)}",
         f"**ICT:** {outline.get('ict', '')}",
         f"**Tese:** {outline.get('tese', '')}",
     ]

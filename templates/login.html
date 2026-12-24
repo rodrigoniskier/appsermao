@@ -18,7 +18,9 @@
             </div>
             <button type="submit" class="btn btn-accent">Entrar</button>
         </form>
+        {% if config.get("ALLOW_REGISTRATION", true) %}
         <div class="switch">Não tem conta? <a href="{{ url_for('auth.register') }}">Cadastre-se</a></div>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

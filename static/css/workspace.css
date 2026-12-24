@@ -342,3 +342,41 @@ main.workspace-main { flex: 1 1 auto; min-height: 0; min-width: 0; }
     .ai-footer { align-items: stretch; flex-direction: column; }
     .ai-footer .btn { width: 100%; }
 }
+
+/* The warning remains visible outside the scrolling analysis pane. */
+.audit-notice {
+    flex: 0 0 auto;
+    padding: 10px 14px;
+    margin: 0;
+    border-bottom: 1px solid var(--border);
+    border-left: 4px solid var(--gold);
+    background: var(--bg-panel-alt);
+    color: var(--ink-soft);
+    font-size: .76rem;
+    line-height: 1.48;
+    overflow-wrap: anywhere;
+}
+.audit-notice strong { display: block; color: var(--accent-dark); margin-bottom: 3px; }
+.outline-audit { border: 1px solid var(--border); border-left: 4px solid var(--gold); margin-bottom: 24px; padding: 15px 18px; font-size: .88rem; }
+.notes-guidance { font-size: .72rem; padding-bottom: 10px; margin-bottom: 16px; border-bottom: 1px solid var(--border); color: var(--ink-soft); }
+.research-actions { display: flex; flex-direction: column; gap: 8px; }
+.remove-note { display: inline-block; margin-top: 10px; padding: 7px 0; }
+.ai-display, .note-body { overflow-wrap: anywhere; }
+.ai-display pre, .note-body pre { white-space: pre-wrap; }
+.ai-display a, .note-body a { color: var(--accent-dark); text-decoration: underline; }
+.btn-tool:disabled { opacity: .55; cursor: wait; }
+.btn[aria-disabled="true"] { opacity: .55; pointer-events: none; }
+.save-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#autosave-indicator { max-width: 180px; font-size: .73rem; line-height: 1.2; }
+.save-action { color: var(--accent-deep); background: var(--gold-soft); border: 1px solid var(--gold-hover); border-radius: 4px; font-size: .7rem; font-weight: 750; padding: 6px 8px; cursor: pointer; white-space: nowrap; }
+.save-controls [hidden], .suggest-status[hidden] { display: none; }
+.suggest-status { padding: 10px 14px; background: var(--bg-panel-alt); border-left: 3px solid var(--gold); margin-bottom: 18px; color: var(--accent-dark); font-size: .85rem; }
+@media (max-height: 520px) and (min-width: 981px) {
+    #tab-research.active { height: auto; min-height: calc(100dvh - 54px); overflow: visible; }
+    .column { min-height: 460px; }
+    .tools-grid, .ai-display, .notes-area { max-height: 70vh; overflow-y: auto; }
+}
+@media (max-width: 980px) {
+    #autosave-indicator { max-width: 100%; }
+    .save-controls { flex-wrap: wrap; }
+}

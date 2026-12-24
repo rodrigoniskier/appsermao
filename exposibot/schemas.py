@@ -1,9 +1,20 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from exposibot.security import valid_text
 
 
-class SermonPoint(BaseModel):
+class TextValidatedModel(BaseModel):
+    @field_validator("*", mode="before")
+    @classmethod
+    def validate_text(cls, value):
+        if isinstance(value, str) and not valid_text(value):
+            raise ValueError("Texto contém caracteres inválidos.")
+        return value
+
+
+class SermonPoint(TextValidatedModel):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
     titulo: str = Field(default="", max_length=500)
@@ -14,7 +25,7 @@ class SermonPoint(BaseModel):
     transicao: str = Field(default="", max_length=2000)
 
 
-class SermonOutline(BaseModel):
+class SermonOutline(TextValidatedModel):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
     ict: str = Field(default="", max_length=2000)

@@ -65,6 +65,16 @@
             margin:0 0 24px;
             font-weight:850;
         }
+        .audit-notice {
+            border:1px solid var(--rule);
+            border-left:4px solid var(--yellow);
+            background:#f4f7fa;
+            padding:14px 16px;
+            margin:0 0 24px;
+            font-size:.87rem;
+            break-inside:avoid;
+        }
+        .audit-notice strong { display:block; margin-bottom:5px; color:var(--blue-dark); }
         .meta-info {
             background:var(--metal-steel);
             padding:18px 22px;
@@ -177,7 +187,7 @@
             }
             .paper::before { color:#222; border-color:#777; }
             h2 { color:#222; border-color:#555; box-shadow:none; }
-            .redemptive-box, .meta-info { background:white; }
+            .redemptive-box, .meta-info, .audit-notice { background:white; }
         }
     </style>
 </head>
@@ -191,6 +201,13 @@
 
     <article class="paper">
         <h1>Esboço de Pregação Expositiva</h1>
+        <aside class="audit-notice" aria-label="Limitações e responsabilidade">
+            <strong>Rascunho assistido por IA — não validado por revisão humana.</strong>
+            A pesquisa e o esboço podem conter erros, omissões, citações imprecisas e interpretações inadequadas.
+            A seleção de fontes não atesta cada afirmação. Confira as fontes e os textos originais;
+            audite a exegese, a doutrina, as aplicações e as ilustrações antes de pregar.
+            A responsabilidade editorial, exegética e pastoral pelo uso público é do autor/pregador.
+        </aside>
         <div class="meta-info">
             <div class="meta-row"><span class="meta-label">Texto Base:</span><span>{{ sermon.reference }}</span></div>
             <div class="meta-row"><span class="meta-label">Ideia Central (ICT):</span><span>{{ outline.get('ict', '') }}</span></div>
