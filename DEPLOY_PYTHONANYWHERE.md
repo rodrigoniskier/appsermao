@@ -20,31 +20,50 @@ Mantenha a configuração de produção e o segredo de sessão já existente:
 
 ## Atualização normal
 
-No Bash Console do PythonAnywhere, primeiro confira o repositório e alterações locais:
+1. Na aba **Web**, copie o caminho do campo **Virtualenv**. Se a página avisar que o site
+   expirou, use o botão que prorroga a data; sem isso ele não abre, mesmo atualizado.
+2. No Bash, ative esse ambiente (troque só o caminho):
 
 ```bash
-cd ~/mysite
-git status --short
-git branch --show-current
-git log -1 --oneline
+source CAMINHO_DO_VIRTUALENV/bin/activate
 ```
 
-Se houver alterações **rastreadas**, pare e preserve-as antes de atualizar. Não execute
-`git reset --hard`, `git clean` ou sobrescreva arquivos de produção. Anote o commit anterior.
-Em seguida, quando a árvore rastreada estiver limpa e o branch atual for `main`:
+3. Cole o bloco inteiro. Ele guarda uma cópia do banco e do `.env` fora do projeto e para no
+   primeiro erro, antes de mudar qualquer coisa:
 
 ```bash
-cd ~/mysite
-test "$(git branch --show-current)" = main && \
-  test -z "$(git status --porcelain --untracked-files=no)" && \
-  git pull --ff-only origin main && \
-  bash scripts/deploy_pythonanywhere.sh
+cd ~/mysite && git status --short &&
+B=~/copia-exposibot-$(date +%Y%m%d-%H%M%S) && mkdir -m 700 "$B" &&
+git rev-parse HEAD > "$B/commit-anterior.txt" && cp -p .env "$B/" &&
+test -f instance/exposibot.db &&
+python -c "import sqlite3,sys; a=sqlite3.connect('instance/exposibot.db'); b=sqlite3.connect(sys.argv[1]); a.backup(b); print('Cópia do banco:', b.execute('pragma integrity_check').fetchone()[0])" "$B/exposibot.db" &&
+test "$(git branch --show-current)" = main &&
+test -z "$(git status --porcelain --untracked-files=no)" &&
+git pull --ff-only origin main &&
+bash scripts/deploy_pythonanywhere.sh &&
+echo "PRONTO: agora clique em Reload na aba Web. Cópia em $B"
 ```
 
-Não é necessário ativar um virtualenv manualmente se já houver `.venv` ou `venv` local.
-Se o virtualenv do Web for diferente, ative **o virtualenv correto do ExposiBot** antes de executar
-o script. O script respeita um virtualenv ativo e não instala pacotes no ambiente global.
-Em uma instalação sem virtualenv, cria `.venv` no projeto, com Python 3.11 ou superior.
+4. Só depois da palavra **PRONTO**, clique em **Reload** na aba **Web**.
+
+Se parar sem PRONTO, não clique em Reload. Linhas começando com ` M` no início indicam arquivos
+do projeto alterados no servidor: preserve-os antes de atualizar. Não execute `git reset --hard`
+nem `git clean`. Se o banco estiver em outro lugar (`DATABASE_URL` no `.env`), ajuste o caminho
+`instance/exposibot.db` ou use `--external-db-backup-confirmed` conforme abaixo.
+
+O script respeita o virtualenv ativo e não instala pacotes no ambiente global. Sem ambiente ativo,
+usa `.venv` ou `venv` do projeto; se não houver nenhum, cria `.venv` com Python 3.11 ou superior, e
+então o caminho precisa ser colocado no campo **Virtualenv**.
+
+### Voltar à versão anterior
+
+Esta atualização não muda a estrutura do banco. Para voltar o código:
+
+```bash
+cd ~/mysite && git switch --detach "$(cat ~/copia-exposibot-*/commit-anterior.txt | tail -1)"
+```
+
+Depois clique em **Reload**. Para retomar a versão nova: `cd ~/mysite && git switch main` e **Reload**.
 
 O script:
 

@@ -5,6 +5,8 @@ import re
 import secrets
 import time
 import uuid
+from datetime import timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dotenv import load_dotenv
 from flask import Flask, abort, g, jsonify, request, session
@@ -63,6 +65,25 @@ def _load_or_create_secret_key(instance_path):
         raise RuntimeError("Chave de sessão local indisponível; configure SECRET_KEY.")
 
 
+def _local_timezone():
+    try:
+        return ZoneInfo((os.getenv("APP_TIMEZONE") or "").strip() or "America/Fortaleza")
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return timezone(timedelta(hours=-3))
+
+
+def _local_datetime(value):
+    """Datas são gravadas em UTC; mostra no fuso local."""
+    if value is None:
+        return "data não registrada"
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    return value.astimezone(_local_timezone()).strftime("%d/%m/%Y %H:%M")
+
+
+STATUS_LABELS = {"research": "Pesquisa", "outline": "Esboço", "final": "Final"}
+
+
 def _csrf_token():
     token = session.get("_csrf_token")
     if not token:
@@ -119,6 +140,8 @@ def create_app(test_config=None):
     limiter.init_app(app)
 
     app.jinja_env.filters["markdown"] = render_markdown
+    app.jinja_env.filters["local_datetime"] = _local_datetime
+    app.jinja_env.filters["status_label"] = lambda value: STATUS_LABELS.get(value, "Pesquisa")
     app.jinja_env.globals["csrf_token"] = _csrf_token
     app.jinja_env.globals["audit_notice"] = AUDIT_NOTICE
 

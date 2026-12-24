@@ -5,7 +5,7 @@
     if (!app) return;
 
     const SERMON_ID = Number(app.dataset.sermonId);
-    const CSRF_TOKEN = app.dataset.csrfToken || '';
+    let csrfToken = app.dataset.csrfToken || '';
     const researchNotes = JSON.parse(document.getElementById('initial-research').textContent || '[]');
     const initialOutline = JSON.parse(document.getElementById('initial-outline').textContent || '{}');
     let lastAnalysis = null;
@@ -21,6 +21,12 @@
     let passageController = null;
     let chapterController = null;
     let pointId = 0;
+    let lastEditAt = 0;
+    let firstPendingAt = 0;
+    let urgentSaves = 0;
+    let retryDelay = 0;
+    const SAVE_DEBOUNCE = 900;
+    const SAVE_MAX_WAIT = 5000;
     const MAX_RESEARCH_ITEMS = 50;
     const MAX_NOTES_LENGTH = 50000;
     const MAX_POINTS = 8;
@@ -31,8 +37,44 @@
     function apiHeaders() {
         return {
             'Content-Type': 'application/json',
-            'X-CSRFToken': CSRF_TOKEN,
+            'X-CSRFToken': csrfToken,
         };
+    }
+
+    // Depois de um novo login em outra aba, o token desta página deixa de valer.
+    // Busca o token atual uma única vez e repete o pedido, sem perder a edição.
+    async function apiFetch(url, options) {
+        const response = await fetch(url, {...options, headers: apiHeaders()});
+        if (![400, 401].includes(response.status)) return response;
+        try {
+            const session = await fetch('/api/session', {signal: options.signal});
+            const token = session.ok ? (await session.json()).csrf_token : '';
+            if (!token || token === csrfToken) return response;
+            csrfToken = token;
+        } catch (error) {
+            if (error.name === 'AbortError') throw error;
+            return response;
+        }
+        return fetch(url, {...options, headers: apiHeaders()});
+    }
+
+    // Texto colado de PDF ou Word pode trazer caracteres invisíveis que o servidor
+    // recusa; um só deles impedia salvar o sermão inteiro.
+    function cleanText(value) {
+        return value
+            .replace(/[\u000b\u000c]/g, '\n')
+            .replace(/[\u0000-\u0008\u000e-\u001f\ufffe\uffff]/g, '')
+            .replace(/[\ud800-\udbff](?![\udc00-\udfff])/g, '')
+            .replace(/(^|[^\ud800-\udbff])[\udc00-\udfff]/g, '$1');
+    }
+
+    function cleanValues(value) {
+        if (typeof value === 'string') return cleanText(value);
+        if (Array.isArray(value)) return value.map(cleanValues);
+        if (value && typeof value === 'object') {
+            return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, cleanValues(item)]));
+        }
+        return value;
     }
 
     function showTab(tab, focus = false) {
@@ -177,22 +219,48 @@
     }
 
     function snapshot() {
-        return {
+        return cleanValues({
             reference: $('bible-ref').value.trim(),
             research_notes: researchNotes,
             outline: collectOutline(),
-        };
+        });
     }
 
     function scheduleSave() {
         revision += 1;
+        lastEditAt = Date.now();
+        if (!firstPendingAt) firstPendingAt = lastEditAt;
         if (saveConflict) {
             setSaveStatus('Conflito: outra aba salvou. Baixe seu rascunho.', {error: true, conflict: true});
             return;
         }
         setSaveStatus('Alterações pendentes…');
         clearTimeout(saveTimer);
-        saveTimer = setTimeout(flushSave, 900);
+        saveTimer = setTimeout(flushSave, remainingWait());
+    }
+
+    // Espera uma pausa na digitação, mas nunca deixa mais de 5 segundos sem gravar.
+    function remainingWait() {
+        const now = Date.now();
+        return Math.max(0, Math.min(SAVE_DEBOUNCE - (now - lastEditAt), SAVE_MAX_WAIT - (now - firstPendingAt)));
+    }
+
+    // Falhas passageiras (rede, limite, servidor) se resolvem sozinhas: tenta de novo.
+    function retryLater() {
+        retryDelay = Math.min(60000, retryDelay ? retryDelay * 2 : 5000);
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(flushSave, retryDelay);
+    }
+
+    // Para sair da página ou exportar: só confirma quando tudo estiver gravado.
+    async function saveAll() {
+        urgentSaves += 1;
+        try {
+            while (await flushSave()) {
+                if (savedRevision === revision) return true;
+            }
+            return false;
+        } finally { urgentSaves -= 1; }
     }
 
     // Only one PATCH in flight. Each acknowledgement applies to the exact
@@ -206,13 +274,13 @@
         savePromise = (async () => {
             while (savedRevision < revision) {
                 const sentRevision = revision;
+                firstPendingAt = 0;
                 const payload = snapshot();
                 payload.expected_updated_at = savedVersion;
                 setSaveStatus('Salvando…');
                 try {
-                    const response = await fetch(`/api/sermons/${SERMON_ID}`, {
+                    const response = await apiFetch(`/api/sermons/${SERMON_ID}`, {
                         method: 'PATCH',
-                        headers: apiHeaders(),
                         body: JSON.stringify(payload),
                     });
                     const data = await responseJson(response);
@@ -223,16 +291,26 @@
                     }
                     if (!response.ok || data.ok !== true) {
                         const message = response.status === 401 || response.redirected
-                            ? 'Sessão expirada; baixe o rascunho e entre novamente.'
+                            ? 'Sessão expirada. Entre de novo em outra aba e clique em Tentar salvar.'
                             : (data.error || 'Não foi possível salvar; tente novamente.');
                         setSaveStatus(message, {error: true});
+                        if (response.status === 429 || response.status >= 500) retryLater();
                         return false;
                     }
                     if (typeof data.updated_at === 'string') savedVersion = data.updated_at;
                     savedRevision = sentRevision;
+                    retryDelay = 0;
                 } catch (_error) {
-                    setSaveStatus('Sem conexão. Alterações ainda nesta aba.', {error: true});
+                    setSaveStatus('Sem conexão. Alterações ainda nesta aba; nova tentativa automática.', {error: true});
+                    retryLater();
                     return false;
+                }
+                if (savedRevision < revision && !urgentSaves && remainingWait() > 0) {
+                    // Digitação em andamento: não dispara um pedido por tecla.
+                    setSaveStatus('Alterações pendentes…');
+                    clearTimeout(saveTimer);
+                    saveTimer = setTimeout(flushSave, remainingWait());
+                    return true;
                 }
             }
             setSaveStatus(`Salvo às ${new Date().toLocaleTimeString('pt-BR')}`);
@@ -283,10 +361,9 @@
         analysisController = controller;
         setAnalysisBusy(true);
         try {
-            const response = await fetch('/api/analyze', {
+            const response = await apiFetch('/api/analyze', {
                 method: 'POST',
                 signal: controller.signal,
-                headers: apiHeaders(),
                 body: JSON.stringify({texto: reference, tipo: type}),
             });
             const data = await responseJson(response);
@@ -418,9 +495,8 @@
         status.hidden = false;
         status.textContent = 'Gerando rascunho. Você pode continuar editando; a sugestão não sobrescreverá alterações feitas durante o processamento.';
         try {
-            const response = await fetch('/api/suggest_sermon', {
+            const response = await apiFetch('/api/suggest_sermon', {
                 method: 'POST',
-                headers: apiHeaders(),
                 body: JSON.stringify({notes: notesText, reference}),
             });
             const data = await responseJson(response);
@@ -622,7 +698,7 @@
             link.setAttribute('aria-disabled', 'true');
             const preview = link.target === '_blank' ? window.open('about:blank', '_blank') : null;
             if (preview) preview.opener = null;
-            const saved = await flushSave();
+            const saved = await saveAll();
             link.removeAttribute('aria-disabled');
             if (saved) {
                 if (preview && !preview.closed) preview.location.replace(link.href);
@@ -653,7 +729,8 @@
             link.rel = 'noopener noreferrer nofollow';
         } else link.removeAttribute('href');
     });
-    $('retry-save').addEventListener('click', flushSave);
+    $('retry-save').addEventListener('click', () => { void saveAll(); });
+    window.addEventListener('online', () => { if (savedRevision !== revision) void flushSave(); });
     $('recover-draft').addEventListener('click', downloadDraft);
     $('suggest-sermon').addEventListener('click', suggestSermon);
     $('add-point').addEventListener('click', () => {

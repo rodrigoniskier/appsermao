@@ -14,6 +14,15 @@ class TextValidatedModel(BaseModel):
         return value
 
 
+# Nomes usados nas primeiras versões. Sem esta equivalência, abrir e editar um sermão
+# antigo apagava o propósito já escolhido.
+LEGACY_PURPOSES = {
+    "Consolação": "Pastoral/Consolador",
+    "Ético/Moral": "Ético",
+    "Consagração": "Missionário/Consagratório",
+}
+
+
 class SermonPoint(TextValidatedModel):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
@@ -42,6 +51,12 @@ class SermonOutline(TextValidatedModel):
         "Doutrinário",
     ] = ""
     proposito_especifico: str = Field(default="", max_length=4000)
+
+    @field_validator("proposito_basico", mode="before")
+    @classmethod
+    def map_legacy_purpose(cls, value):
+        return LEGACY_PURPOSES.get(value, value) if isinstance(value, str) else value
+
     intro: str = Field(default="", max_length=12000)
     topicos: list[SermonPoint] = Field(default_factory=list, max_length=8)
     conexao_cristocentrica: str = Field(default="", max_length=8000)

@@ -203,7 +203,7 @@ Retorne APENAS JSON válido com os campos: ict, tese, fcd, proposito_redentivo, 
 
 @bp.route("/sermons/<int:sermon_id>", methods=["PATCH"])
 @login_required
-@limiter.limit("60 per minute")
+@limiter.limit("120 per minute")
 def update_sermon(sermon_id):
     sermon = _get_owned_sermon(sermon_id)
     data = _json_object()
@@ -223,9 +223,14 @@ def update_sermon(sermon_id):
         if not valid_text(reference):
             return jsonify({"error": "A referência bíblica precisa ser um texto válido."}), 400
         reference = reference.strip()
-        if len(reference) > MAX_REFERENCE_LENGTH:
+        # Uma referência longa já gravada por versões antigas não pode bloquear o
+        # salvamento do restante do sermão; só textos novos obedecem ao limite.
+        if len(reference) > MAX_REFERENCE_LENGTH and reference != (sermon.reference or "").strip():
             return jsonify({"error": "A referência bíblica está longa demais."}), 400
-        if reference != sermon.reference:
+        cache = sermon.passage_cache
+        if reference != sermon.reference and not (
+            isinstance(cache, dict) and cache.get("reference") == reference
+        ):
             changes["passage_cache"] = None
         changes["reference"] = reference
 
@@ -243,8 +248,12 @@ def update_sermon(sermon_id):
         except ValidationError:
             return jsonify({"error": "Estrutura do sermão inválida."}), 400
         changes["outline"] = validated
-        if validated.get("topicos"):
-            changes["status"] = "outline"
+        if sermon.status != "final":
+            # A tela sempre envia um tópico em branco; ele não significa esboço iniciado.
+            started = any(value for key, value in validated.items() if key != "topicos") or any(
+                any(point.values()) for point in validated["topicos"]
+            )
+            changes["status"] = "outline" if started else "research"
 
     if set(data) - {"reference", "research_notes", "outline", "expected_updated_at"}:
         return jsonify({"error": "Campo de atualização desconhecido."}), 400
@@ -264,6 +273,16 @@ def update_sermon(sermon_id):
         return jsonify({"error": "Este sermão mudou em outra aba. Copie seu texto antes de recarregar."}), 409
     db.session.commit()
     return jsonify({"ok": True, "updated_at": updated_at.isoformat()})
+
+
+@bp.get("/session")
+@login_required
+def session_token():
+    """Token novo para uma aba aberta antes de um novo login salvar o que ficou pendente.
+
+    A leitura é possível só na própria origem; o PATCH continua conferindo o dono do sermão.
+    """
+    return jsonify({"csrf_token": current_app.jinja_env.globals["csrf_token"]()})
 
 
 @bp.get("/bible/catalog")

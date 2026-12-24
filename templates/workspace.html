@@ -96,7 +96,7 @@
                 <div class="panel-header">Material Coletado</div>
                 <div class="notes-area" id="staged-content">
                     <p class="notes-guidance">Material coletado, ainda não validado. Registro não equivale a aprovação; verifique as fontes antes de usá-las.</p>
-                    {% for note in sermon.research_notes or [] %}
+                    {% for note in notes %}
                     <div class="note-item" data-note-index="{{ loop.index0 }}">
                         <span class="note-tag">[{{ note.tipo }}]</span>
                         <div class="note-body">{{ note.markdown | markdown }}</div>
@@ -125,19 +125,19 @@
 
                 <div class="form-group">
                     <label for="ict">Ideia Central do Texto (ICT)</label>
-                    <input type="text" id="ict" data-save-field maxlength="2000" value="{{ sermon.outline.get('ict', '') }}" placeholder="O que o autor comunicou aos primeiros destinatários?">
+                    <textarea id="ict" data-save-field maxlength="2000" rows="2" placeholder="O que o autor comunicou aos primeiros destinatários?">{{ outline.get('ict', '') }}</textarea>
                 </div>
                 <div class="form-group">
                     <label for="tese">Tese / Proposição</label>
-                    <input type="text" id="tese" data-save-field maxlength="2000" value="{{ sermon.outline.get('tese', '') }}" placeholder="A mesma verdade contextualizada para hoje">
+                    <textarea id="tese" data-save-field maxlength="2000" rows="2" placeholder="A mesma verdade contextualizada para hoje">{{ outline.get('tese', '') }}</textarea>
                 </div>
                 <div class="form-group">
                     <label for="fcd">Foco da Condição Decaída (FCD)</label>
-                    <textarea id="fcd" data-save-field maxlength="4000" rows="3" placeholder="Qual condição humana torna esta passagem necessária?">{{ sermon.outline.get('fcd', '') }}</textarea>
+                    <textarea id="fcd" data-save-field maxlength="4000" rows="3" placeholder="Qual condição humana torna esta passagem necessária?">{{ outline.get('fcd', '') }}</textarea>
                 </div>
                 <div class="form-group">
                     <label for="proposito-redentivo">Propósito redentivo</label>
-                    <textarea id="proposito-redentivo" data-save-field maxlength="4000" rows="3" placeholder="Como a graça de Deus responde ao FCD e conduz legitimamente a Cristo?">{{ sermon.outline.get('proposito_redentivo', '') }}</textarea>
+                    <textarea id="proposito-redentivo" data-save-field maxlength="4000" rows="3" placeholder="Como a graça de Deus responde ao FCD e conduz legitimamente a Cristo?">{{ outline.get('proposito_redentivo', '') }}</textarea>
                 </div>
 
                 <div class="form-grid-2">
@@ -146,20 +146,20 @@
                         <select id="prop-basico" data-save-field>
                             <option value="">Selecione…</option>
                             {% for opt in ['Evangelístico', 'Devocional', 'Missionário/Consagratório', 'Pastoral/Consolador', 'Ético', 'Doutrinário'] %}
-                            <option value="{{ opt }}" {{ 'selected' if sermon.outline.get('proposito_basico') == opt else '' }}>{{ opt }}</option>
+                            <option value="{{ opt }}" {{ 'selected' if outline.get('proposito_basico') == opt else '' }}>{{ opt }}</option>
                             {% endfor %}
                         </select>
                     </div>
                     <div class="form-group">
                         <label for="prop-especifico">Propósito Específico</label>
-                        <input type="text" id="prop-especifico" data-save-field maxlength="4000" value="{{ sermon.outline.get('proposito_especifico', '') }}" placeholder="Que resposta se espera dos ouvintes?">
+                        <textarea id="prop-especifico" data-save-field maxlength="4000" rows="2" placeholder="Que resposta se espera dos ouvintes?">{{ outline.get('proposito_especifico', '') }}</textarea>
                     </div>
                 </div>
 
                 <div class="section-title">Corpo do Sermão</div>
                 <div class="form-group">
                     <label for="intro">Introdução</label>
-                    <textarea id="intro" data-save-field maxlength="12000" rows="5" placeholder="Necessidade, tensão e condução à tese">{{ sermon.outline.get('intro', '') }}</textarea>
+                    <textarea id="intro" data-save-field maxlength="12000" rows="5" placeholder="Necessidade, tensão e condução à tese">{{ outline.get('intro', '') }}</textarea>
                 </div>
 
                 <div id="points-container"></div>
@@ -168,18 +168,18 @@
                 <div class="section-title">Cristo e conclusão</div>
                 <div class="form-group">
                     <label for="conexao-cristocentrica">Conexão Cristocêntrica</label>
-                    <textarea id="conexao-cristocentrica" data-save-field maxlength="8000" rows="4" placeholder="Conexão legítima da passagem com Cristo">{{ sermon.outline.get('conexao_cristocentrica', '') }}</textarea>
+                    <textarea id="conexao-cristocentrica" data-save-field maxlength="8000" rows="4" placeholder="Conexão legítima da passagem com Cristo">{{ outline.get('conexao_cristocentrica', '') }}</textarea>
                 </div>
                 <div class="form-group">
                     <label for="conclusao">Conclusão</label>
-                    <textarea id="conclusao" data-save-field maxlength="12000" rows="5" placeholder="Retome a tese e conduza à resposta na graça">{{ sermon.outline.get('conclusao', '') }}</textarea>
+                    <textarea id="conclusao" data-save-field maxlength="12000" rows="5" placeholder="Retome a tese e conduza à resposta na graça">{{ outline.get('conclusao', '') }}</textarea>
                 </div>
             </div>
         </section>
     </main>
 
-    <script id="initial-research" type="application/json">{{ (sermon.research_notes or []) | tojson }}</script>
-    <script id="initial-outline" type="application/json">{{ (sermon.outline or {}) | tojson }}</script>
+    <script id="initial-research" type="application/json">{{ notes | tojson }}</script>
+    <script id="initial-outline" type="application/json">{{ (outline if outline.topicos else {}) | tojson }}</script>
 </div>
 {% endblock %}
 {% block scripts %}

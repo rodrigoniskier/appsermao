@@ -93,7 +93,7 @@
             padding:8px 0;
         }
         .meta-row:last-child { border-bottom:0; }
-        .meta-row span:last-child { text-align:left; }
+        .meta-row span:last-child { text-align:left; white-space:pre-line; }
         .meta-label { font-weight:850; color:var(--blue-dark); }
         h2 {
             color:var(--blue-dark);
@@ -122,6 +122,7 @@
             color:var(--muted);
             text-transform:uppercase;
         }
+        .prose { white-space:pre-line; }
         .illustration { font-style:italic; color:var(--muted); margin:12px 0; display:block; }
         .application { font-weight:750; color:var(--success); }
         .transition { font-size:.84rem; color:var(--muted); }
@@ -216,30 +217,30 @@
             <div class="meta-row"><span class="meta-label">Propósito:</span><span>{{ outline.get('proposito_basico', '') }} — {{ outline.get('proposito_especifico', '') }}</span></div>
         </div>
 
-        {% if outline.get('proposito_redentivo') %}<div class="redemptive-box"><strong>Propósito redentivo:</strong> {{ outline.get('proposito_redentivo', '') }}</div>{% endif %}
+        {% if outline.get('proposito_redentivo') %}<div class="redemptive-box prose"><strong>Propósito redentivo:</strong> {{ outline.get('proposito_redentivo', '') }}</div>{% endif %}
 
         <h2>Introdução</h2>
-        <p>{{ outline.get('intro', '') }}</p>
+        <p class="prose">{{ outline.get('intro', '') }}</p>
 
         <h2>Desenvolvimento</h2>
         {% for topico in topicos %}
         <section class="point-block">
             <h3>{{ loop.index }}. {{ topico.get('titulo', '') }}</h3>
             {% if topico.get('texto_base') %}<p class="text-anchor">Texto: {{ topico.get('texto_base', '') }}</p>{% endif %}
-            <p><strong>Elucidação:</strong> {{ topico.get('explicacao', '') }}</p>
-            {% if topico.get('ilustracao') %}<span class="illustration">Ilustração: {{ topico.get('ilustracao', '') }}</span>{% endif %}
-            <p class="application">Aplicação: {{ topico.get('aplicacao', '') }}</p>
-            {% if topico.get('transicao') %}<p class="transition"><strong>Transição:</strong> {{ topico.get('transicao', '') }}</p>{% endif %}
+            <p class="prose"><strong>Elucidação:</strong> {{ topico.get('explicacao', '') }}</p>
+            {% if topico.get('ilustracao') %}<span class="illustration prose">Ilustração: {{ topico.get('ilustracao', '') }}</span>{% endif %}
+            <p class="application prose">Aplicação: {{ topico.get('aplicacao', '') }}</p>
+            {% if topico.get('transicao') %}<p class="transition prose"><strong>Transição:</strong> {{ topico.get('transicao', '') }}</p>{% endif %}
         </section>
         {% endfor %}
 
         {% if outline.get('conexao_cristocentrica') %}
         <h2>Conexão Cristocêntrica</h2>
-        <div class="redemptive-box">{{ outline.get('conexao_cristocentrica', '') }}</div>
+        <div class="redemptive-box prose">{{ outline.get('conexao_cristocentrica', '') }}</div>
         {% endif %}
 
         <h2>Conclusão</h2>
-        <p>{{ outline.get('conclusao', '') }}</p>
+        <p class="prose">{{ outline.get('conclusao', '') }}</p>
     </article>
     <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
 </body>
