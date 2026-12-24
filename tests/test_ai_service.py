@@ -115,30 +115,27 @@ class AiServiceTestCase(unittest.TestCase):
         self.assertEqual(gemini.call_args.kwargs["system_instruction"], groq.call_args.args[0])
         self.assertNotIn("F99", output)
 
-    def test_no_model_output_without_marker_and_two_categories(self):
+    def test_answer_without_any_traceable_paragraph_is_refused(self):
         for invalid in (
             "Afirmação aparentemente fundamentada, mas sem marcador.",
-            "A única evidência clássica não basta como resultado completo [F1].",
             "Referências inventadas [F1] [F88] [F2].",
             "Citação agrupada com fonte inventada [F1, F2, F9].",
-            "Intervalo ambíguo de marcadores não é aceito [F1-F2].",
-            "Alegação suficientemente longa e marcada [F1].\n\nParágrafo sem marcador.\n\nConclusão [F2].",
-            "Links não podem ser inseridos https://evil.example [F1] [F2].",
-            "Links [legítimo](https://ccel.org/ccel/calvin/calcom38) não são aceitos [F1] [F2].",
-            "Uma fonte de outra tradição [F1] [F2].\n\n### Referências Consultadas\n\nabc",
-            "- Afirmação em lista [F1] [F2].",
+            "Intervalo que inclui fonte inventada [F1-F7].",
             "# Título com marcadores [F1] [F2] sem parágrafo.",
-            "# Cabeçalho que tenta cobrir [F2]\n\nParágrafo apenas clássico [F1].",
+            "### Referências Consultadas\n\n[F1] Livro antigo\n\n[F2] Artigo novo",
+            "[F1] [F2]",
+            "Marcador sem número [Fx] em toda a resposta.",
         ):
             with (
                 self.subTest(invalid=invalid),
                 patch.object(ai_providers, "tavily_client", fake_search()),
                 patch.object(ai_providers, "gemini_client", object()),
                 patch.object(ai_providers, "groq_client", None),
-                patch.object(ai_service, "_gemini_interaction", return_value=invalid),
+                patch.object(ai_service, "_gemini_interaction", return_value=invalid) as gemini,
             ):
                 with self.assertRaisesRegex(ai_providers.ProviderUnavailable, "não passou"):
                     ai_service.generate_research("Analise", "Romans 8")
+                self.assertEqual(gemini.call_count, 2)
 
     def test_untrusted_titles_and_excerpts_not_rendered_as_active_links(self):
         tavily = Mock()
@@ -257,6 +254,18 @@ class AiServiceTestCase(unittest.TestCase):
         ):
             with self.assertRaises(ai_providers.ProviderUnavailable):
                 ai_service.generate_sermon_json("prompt", "Notas")
+
+    def test_sermon_loses_the_link_and_keeps_the_words(self):
+        raw = '{"ict":"Deus ama o mundo (https://evil.example/a) segundo [Calvino](https://evil.example).","tese":"Graça"}'
+        with (
+            patch.object(ai_providers, "gemini_client", object()),
+            patch.object(ai_providers, "groq_client", None),
+            patch.object(ai_service, "_gemini_interaction", return_value=raw),
+        ):
+            result, _provider = ai_service.generate_sermon_json("prompt", "Notas")
+        self.assertNotIn("evil", result)
+        self.assertIn("segundo Calvino.", result)
+        self.assertIn("Graça", result)
 
 
 if __name__ == "__main__":

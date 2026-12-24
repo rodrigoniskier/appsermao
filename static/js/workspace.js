@@ -372,7 +372,8 @@
                 const message = response.status === 401 || response.redirected
                     ? 'Sessão expirada. Salve o rascunho e entre novamente.'
                     : (data.error || 'Não foi possível concluir a análise.');
-                $('ai-output').textContent = message + ' A falta de evidências recuperadas nesta pesquisa não significa que não existam fontes sobre o assunto.';
+                $('ai-output').textContent = message + (data.evidence_missing
+                    ? ' A falta de evidências recuperadas nesta pesquisa não significa que não existam fontes sobre o assunto.' : '');
                 return;
             }
             setSafeHtml($('ai-output'), data.html);
@@ -525,6 +526,7 @@
         passageController = null;
         $('passage-panel').replaceChildren();
         $('passage-panel').hidden = true;
+        $('passage-credit').hidden = true;
     }
 
     async function fetchPassage() {
@@ -540,18 +542,19 @@
             const data = await responseJson(response);
             if (passageController !== controller || reference !== $('bible-ref').value.trim()) return;
             if (!response.ok || !data.text) {
-                panel.textContent = 'Texto bíblico não recuperado. Confira a referência e consulte o texto original.';
+                panel.textContent = data.error || 'Texto bíblico não recuperado. Confira a referência e consulte o texto original.';
                 panel.hidden = false;
                 return;
             }
             const version = document.createElement('span');
             version.className = 'version-tag';
-            version.textContent = `${data.version || ''}${data.cached ? ' · cache' : ''}`;
+            version.textContent = data.version || '';
             const text = document.createElement('div');
             text.className = 'passage-text';
             text.textContent = data.text;
             panel.replaceChildren(version, text);
             panel.hidden = false;
+            $('passage-credit').hidden = false;
         } catch (error) {
             if (passageController === controller && error.name !== 'AbortError') {
                 panel.textContent = 'Texto bíblico temporariamente indisponível.';
@@ -585,7 +588,7 @@
                 option.dataset.chapters = String(book.chapters);
                 $('bible-book').appendChild(option);
             });
-            status.textContent = `Versão de consulta: ${data.version || 'NVI'}`;
+            status.textContent = `Versão de consulta: ${data.version}`;
         } catch (_error) {
             status.textContent = 'A seleção guiada está temporariamente indisponível; o campo livre continua funcionando.';
         }
@@ -645,7 +648,7 @@
             });
             $('bible-verse-start').disabled = false;
             $('bible-verse-end').disabled = false;
-            $('bible-picker-status').textContent = `Capítulo carregado · ${data.version || 'NVI'}`;
+            $('bible-picker-status').textContent = `Capítulo carregado · ${data.version}`;
         } catch (error) {
             if (chapterController === controller && error.name !== 'AbortError') $('bible-picker-status').textContent = 'Não foi possível carregar os versículos; ainda é possível selecionar o capítulo inteiro.';
         } finally {

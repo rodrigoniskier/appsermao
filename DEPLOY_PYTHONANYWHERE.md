@@ -114,6 +114,8 @@ curl -fsS https://niskierrodrigo.pythonanywhere.com/readyz
 As respostas esperadas são `{"status":"ok"}` e `{"status":"ready"}`. Esses indicadores não provam
 que o serviço externo de busca/modelos está disponível. Faça um ensaio com passagem fictícia ou
 pública, sem informações pastorais confidenciais, verificando os links das duas categorias.
+Se uma análise mostrar erro, rode `python -m scripts.diagnostico` na pasta do aplicativo, com o
+virtualenv ativo: ele mostra só situação, tempo e motivo de cada serviço, sem chaves nem textos.
 Não faça buscas de teste em massa (limites e preços dos provedores podem mudar).
 A [lista pública de acesso do PythonAnywhere](https://www.pythonanywhere.com/whitelist/),
 consultada em 24/12/2026, inclui `api.tavily.com`, `api.groq.com` e `.googleapis.com`.

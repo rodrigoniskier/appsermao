@@ -48,6 +48,23 @@ PROMPTS = {
 }
 
 
+def analysis_request(texto, tipo):
+    instruction = PROMPTS[tipo]
+    user_instruction = (
+        f"Analise a referência '{texto}': {instruction}"
+        "\n\nEsta é uma pesquisa teológica autônoma, destinada a poder ser reutilizada em sermões, aulas, artigos, monografias ou outros trabalhos. "
+        "Investigue profundamente a lente solicitada, desenvolvendo evidências, argumentos, qualificações, debates, limites e implicações interpretativas pertinentes. "
+        "Não transforme a resposta em esboço de sermão, orientação ao pregador, aconselhamento pastoral ou aplicação congregacional. "
+        "Não formule ICT, tese homilética, FCD, propósito, pontos, introdução, ilustrações, transições ou conclusão de sermão, salvo se explicitamente solicitado. "
+        "Diferencie dado, interpretação, hipótese, consenso, controvérsia e inferência. "
+        "Escreva em português brasileiro, preservando no idioma original apenas nomes próprios, termos técnicos indispensáveis e títulos de fontes. "
+        "A resposta exibida em Resultado da Análise deve usar títulos somente quando ajudarem a investigação e desenvolver o conteúdo em parágrafos corridos. "
+        "Não use tabelas, quadros, colunas, listas com marcadores ou listas numeradas; comparações devem ser explicadas em prosa. "
+        "Cite marcadores [F<n>] no corpo conforme o material recuperado; o aplicativo acrescentará as referências. Não invente URLs, bibliografia ou afirmações fora das evidências."
+    )
+    return user_instruction, SEARCH_QUERIES[tipo].format(ref=texto)
+
+
 def _get_owned_sermon(sermon_id):
     if not 0 < sermon_id < 2**63:
         abort(404)
@@ -106,25 +123,13 @@ def analyze():
     if not isinstance(tipo, str) or tipo not in PROMPTS:
         return jsonify({"error": "Tipo de análise inválido."}), 400
 
-    instruction = PROMPTS[tipo]
-    user_instruction = (
-        f"Analise a referência '{texto}': {instruction}"
-        "\n\nEsta é uma pesquisa teológica autônoma, destinada a poder ser reutilizada em sermões, aulas, artigos, monografias ou outros trabalhos. "
-        "Investigue profundamente a lente solicitada, desenvolvendo evidências, argumentos, qualificações, debates, limites e implicações interpretativas pertinentes. "
-        "Não transforme a resposta em esboço de sermão, orientação ao pregador, aconselhamento pastoral ou aplicação congregacional. "
-        "Não formule ICT, tese homilética, FCD, propósito, pontos, introdução, ilustrações, transições ou conclusão de sermão, salvo se explicitamente solicitado. "
-        "Diferencie dado, interpretação, hipótese, consenso, controvérsia e inferência. "
-        "Escreva em português brasileiro, preservando no idioma original apenas nomes próprios, termos técnicos indispensáveis e títulos de fontes. "
-        "A resposta exibida em Resultado da Análise deve usar títulos somente quando ajudarem a investigação e desenvolver o conteúdo em parágrafos corridos. "
-        "Não use tabelas, quadros, colunas, listas com marcadores ou listas numeradas; comparações devem ser explicadas em prosa. "
-        "Cite marcadores [F<n>] no corpo conforme o material recuperado; o aplicativo acrescentará as referências. Não invente URLs, bibliografia ou afirmações fora das evidências."
-    )
-    search_query = SEARCH_QUERIES[tipo].format(ref=texto)
+    user_instruction, search_query = analysis_request(texto, tipo)
 
     try:
         markdown_text, provider = ai_service.generate_research(user_instruction, search_query)
     except ai_providers.ProviderUnavailable as exc:
-        return jsonify({"error": str(exc)}), 503
+        missing = isinstance(exc, ai_providers.EvidenceNotFound)
+        return jsonify({"error": str(exc), **({"evidence_missing": True} if missing else {})}), 503
     except Exception as exc:
         current_app.logger.warning("Falha na análise (%s)", type(exc).__name__)
         return jsonify({"error": "Não foi possível concluir a pesquisa."}), 503
@@ -288,7 +293,7 @@ def session_token():
 @bp.get("/bible/catalog")
 @login_required
 def bible_catalog():
-    return jsonify({"books": bible.catalog(), "version": bible.DEFAULT_VERSION.upper()})
+    return jsonify({"books": bible.catalog(), "version": bible.VERSION})
 
 
 @bp.get("/bible/chapter")
@@ -317,7 +322,9 @@ def bible_chapter():
 def passage():
     ref = request.args.get("ref", "").strip()
     if not ref or len(ref) > MAX_REFERENCE_LENGTH or not bible.parse_reference(ref):
-        return jsonify({"error": "Referência bíblica inválida."}), 400
+        return jsonify({
+            "error": "Referência não reconhecida. Escreva um capítulo por vez, como João 3:16, Romanos 8:28-30 ou Salmos 23.",
+        }), 400
 
     sermon = None
     sermon_id = request.args.get("sermon_id", "").strip()
@@ -328,7 +335,7 @@ def passage():
             return jsonify({"error": "Sermão inválido."}), 400
 
         cache = sermon.passage_cache
-        if isinstance(cache, dict) and cache.get("reference") == ref and cache.get("text") and cache.get("version"):
+        if isinstance(cache, dict) and cache.get("reference") == ref and cache.get("text") and cache.get("version") == bible.VERSION:
             return jsonify(
                 {
                     "version": cache["version"],
@@ -339,7 +346,7 @@ def passage():
 
     result = bible.fetch_passage(ref)
     if not result:
-        return jsonify({})
+        return jsonify({"error": bible.missing_passage_message(ref)})
 
     if sermon is not None:
         # Do not change the autosave revision when merely refreshing a passage.

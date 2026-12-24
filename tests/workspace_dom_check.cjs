@@ -99,6 +99,35 @@ const checks = {
         assert.match(page.$('autosave-indicator').textContent, /Conflito/);
         assert.equal(page.$('recover-draft').hidden, false);
     },
+    async 'texto bíblico aparece com o nome e o crédito da tradução'() {
+        const page = open((call) => (call.url.startsWith('/api/passage')
+            ? [200, {version: 'Bíblia Livre', text: '16. texto', cached: false}] : null));
+        assert.equal(page.$('passage-credit').hidden, true);
+        page.type('bible-ref', 'João 3.16');
+        await sleep(1000);
+        assert.equal(page.$('passage-panel').textContent, 'Bíblia Livre16. texto');
+        assert.equal(page.$('passage-credit').hidden, false);
+        assert.match(page.$('passage-credit').textContent, /Diego Santos, Mario Sérgio e Marco Teles/);
+    },
+    async 'referência errada explica o que corrigir'() {
+        const page = open((call) => (call.url.startsWith('/api/passage') ? [200, {error: 'João 3 tem 36 versículos.'}] : null));
+        page.type('bible-ref', 'João 3:40');
+        await sleep(1000);
+        assert.equal(page.$('passage-panel').textContent, 'João 3 tem 36 versículos.');
+        assert.equal(page.$('passage-credit').hidden, true);
+    },
+    async 'aviso sobre falta de fontes só acompanha a falta de fontes'() {
+        const errors = [{error: 'Recusada.'}, {error: 'Sem trechos.', evidence_missing: true}];
+        const page = open((call) => (call.url === '/api/analyze' ? [503, errors.shift()] : null));
+        page.type('bible-ref', 'João 3:16');
+        const button = page.dom.window.document.querySelector('[data-analysis-type]');
+        button.click();
+        await sleep(300);
+        assert.equal(page.$('ai-output').textContent, 'Recusada.');
+        button.click();
+        await sleep(300);
+        assert.match(page.$('ai-output').textContent, /^Sem trechos\. A falta de evidências/);
+    },
 };
 
 (async () => {

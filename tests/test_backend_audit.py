@@ -148,7 +148,7 @@ class BackendAudit(unittest.TestCase):
     def test_cached_passage_does_not_change_autosave_revision(self):
         headers = self.register()
         sid, revision = self.new_sermon()
-        with patch("exposibot.routes_api.bible.fetch_passage", return_value={"version": "NVI", "text": "texto sintético"}):
+        with patch("exposibot.routes_api.bible.fetch_passage", return_value={"version": bible.VERSION, "text": "texto sintético"}):
             res = self.client.get(f"/api/passage?ref=Romanos+8:1&sermon_id={sid}")
         self.assertEqual(res.status_code, 200)
         with self.app.app_context():
@@ -252,14 +252,13 @@ class RateLimitAudit(unittest.TestCase):
 
 
 class BibleValidation(unittest.TestCase):
-    def test_invalid_chapter_data_rejected(self):
-        mock_result = type("Response", (), {"status_code": 200, "raise_for_status": lambda self: None})
-        for payload in ([], {"verses": [{"number": 1, "text": None}]},
-                        {"verses": [{"number": 1, "text": "a"}, {"number": 1, "text": "b"}]}):
-            response = mock_result()
-            response.json = lambda payload=payload: payload
-            with patch("exposibot.bible.requests.get", return_value=response):
-                self.assertIsNone(bible.fetch_chapter("rm", 8))
+    def test_unknown_chapter_or_missing_file_is_reported_as_unavailable(self):
+        for book, chapter in (("rm", 0), ("rm", 17), ("rm", "x"), ("../rm", 1), ("nvi", 1)):
+            with self.subTest(book=book, chapter=chapter):
+                self.assertIsNone(bible.fetch_chapter(book, chapter))
+        with patch("exposibot.bible._load_book", side_effect=FileNotFoundError):
+            self.assertIsNone(bible.fetch_chapter("rm", 8))
+            self.assertIn("não pôde ser lido", bible.missing_passage_message("Romanos 8"))
 
     def test_partial_selected_interval_is_not_presented_as_full_text(self):
         chapter = {"verses": [{"number": 1, "text": "texto"}, {"number": 3, "text": "outro texto"}]}

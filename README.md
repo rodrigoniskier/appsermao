@@ -16,7 +16,7 @@ O projeto nasceu de uma necessidade concreta: evitar que pesquisa, notas, sugest
 
 **Tecnologias.** Python, Flask, SQLAlchemy, Gemini API, Groq API, Tavily, Pydantic, python-docx, unittest.
 
-**Qualidade e evidências.** 76 testes automatizados; workflow de testes no GitHub Actions; validação de dados, sanitização de conteúdo e rate limiting. Licença MIT.
+**Qualidade e evidências.** 95 testes automatizados; workflow de testes no GitHub Actions; validação de dados, sanitização de conteúdo e rate limiting. Licença MIT.
 
 ## O que o projeto demonstra
 
@@ -112,7 +112,18 @@ a doutrina, a autoria, o contexto ou a precisão das informações produzidas pe
 são evidências recuperadas por busca, não uma comprovação independente de todas as afirmações.
 Verifique cada fonte original, referência bíblica, citação, interpretação, aplicação e ilustração
 antes de utilizar material no púlpito. O responsável pela pesquisa e pelo sermão é o autor humano.
+Cada parágrafo exibido cita ao menos um trecho recuperado. O que a IA escreve sem fonte, com fonte
+inexistente ou com links próprios é retirado, com aviso na tela; se nada restar, a análise é recusada
+e o motivo aparece. Para investigar uma falha no servidor: `python -m scripts.diagnostico` (mostra só
+situação, tempos e motivos; usa uma análise da cota gratuita).
 Não use fontes às quais não possua acesso ou licença; não reproduza extensamente obras protegidas.
+
+## Texto bíblico
+
+O texto mostrado é o da **Bíblia Livre (BLIVRE)**, © Diego Santos, Mario Sérgio e Marco Teles, sob a
+[licença Creative Commons Atribuição 3.0 Brasil](https://creativecommons.org/licenses/by/3.0/br/), e
+acompanha o aplicativo: não depende de serviço externo. Origem, versão e alterações estão em
+[exposibot/data/biblia_livre/LICENCA.md](exposibot/data/biblia_livre/LICENCA.md).
 
 ## Qualidade e manutenção
 

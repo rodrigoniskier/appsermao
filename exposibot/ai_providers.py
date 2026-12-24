@@ -326,6 +326,30 @@ class ProviderUnavailable(Exception):
     """Nenhum provedor de IA configurado/disponível conseguiu responder."""
 
 
+class EvidenceNotFound(ProviderUnavailable):
+    """A busca funcionou, mas não trouxe trechos suficientes para esta consulta."""
+
+
+class TruncatedAnswer(ProviderUnavailable):
+    """O modelo parou no limite de tamanho; ``text`` traz o que chegou antes do corte."""
+
+    def __init__(self, message, text=""):
+        super().__init__(message)
+        self.text = text if isinstance(text, str) and text.strip() else ""
+
+
+def failure_reason(exc):
+    """Tipo e código da falha para o registro, sem mensagem do provedor, endereço ou chave."""
+    status = next(
+        (value for name in ("status_code", "code") if type(value := getattr(exc, name, None)) is int), None,
+    )
+    if status == 429:
+        return "limite de uso"
+    if isinstance(exc, TruncatedAnswer):
+        return "resposta incompleta"
+    return f"{type(exc).__name__}{f' {status}' if status else ''}"
+
+
 def _make_groq_client():
     key = os.getenv("GROQ_API_KEY")
     return Groq(api_key=key, timeout=40.0, max_retries=0) if key else None
@@ -391,7 +415,7 @@ def _call_groq(system_prompt, user_content, json_mode=False):
     completion = groq_client.chat.completions.create(**kwargs)
     choice = completion.choices[0]
     if getattr(choice, "finish_reason", None) == "length":
-        raise ProviderUnavailable("Resposta do provedor truncada.")
+        raise TruncatedAnswer("Resposta do provedor truncada.", choice.message.content)
     return choice.message.content
 
 
