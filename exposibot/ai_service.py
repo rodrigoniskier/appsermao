@@ -86,7 +86,8 @@ complete lacunas com memória ou conhecimento geral.
 
 Use esta sequência: 1) sintetize a exegese e o fluxo do texto; 2) formule a ideia exegética em assunto +
 asserção; 3) situe a passagem no contexto canônico/histórico-redentivo somente conforme as notas; 4)
-identifique o FCD; 5) identifique a provisão da graça; 6) determine o caminho legítimo a Cristo; 7) derive
+identifique o FCD (a condição humana caída, como culpa, incredulidade ou medo, com o ser humano como sujeito;
+nunca a repetição do versículo nem o que Deus fez); 5) identifique a provisão da graça; 6) determine o caminho legítimo a Cristo; 7) derive
 aplicações; 8) formule tese e propósitos; 9) organize 2 a 4 movimentos expositivos apenas se o fluxo textual
 os sustentar; 10) desenvolva introdução, transições e conclusão; 11) audite eisegese, moralismo, alegoria,
 saltos canônicos e fatos não sustentados.
@@ -141,7 +142,12 @@ PROTOCOLO DE RASTREABILIDADE:
 - O JSON de evidências contém trechos limitados devolvidos por um buscador; cada item tem um ID
   estável [F1], [F2] etc. Não é leitura integral das obras.
 - Use EXCLUSIVAMENTE esses trechos. Não faça busca externa, não cite memória, nem presuma acesso
-  ao texto bíblico, línguas originais, aparatos BHS/UBS5 ou obras licenciadas.
+  a línguas originais, aparatos BHS/UBS5 ou obras licenciadas.
+- O único texto bíblico disponível é o da passagem, quando vier no comando: ao citá-la entre aspas, copie
+  as palavras exatas. De qualquer outra passagem escreva só a referência, sem aspas: o servidor compara
+  cada citação com a Bíblia e marca na tela a que não confere.
+- Não escreva palavras em grego ou hebraico que não estejam nos trechos. Não atribua doutrina a confissão,
+  catecismo ou autor que o trecho citado não mencione.
 - Se uma fonte citar autor não reformado, diferencie a voz citada da posição do autor da fonte;
   não apresente a mera presença de um nome como evidência das teses desse autor.
 - TODO parágrafo, sem exceção, termina com o marcador da evidência que o sustenta, por exemplo: [F1] ou

@@ -7,7 +7,7 @@ from flask_login import current_user, login_required
 from pydantic import ValidationError
 from sqlalchemy import update
 
-from exposibot import ai_providers, ai_service, bible
+from exposibot import ai_providers, ai_service, bible, scripture_check
 from exposibot.extensions import authenticated_rate_key, db, limiter
 from exposibot.models import Sermon
 from exposibot.schemas import SermonOutline
@@ -48,6 +48,22 @@ PROMPTS = {
 }
 
 
+MAX_PASSAGE_CHARS = 1500
+
+
+def _passage_for_prompt(reference):
+    """Texto verdadeiro da passagem, para a IA não citar de memória. Vazio se a referência não for lida."""
+    passage = bible.fetch_passage(reference)
+    if not passage:
+        return ""
+    text = passage["text"]
+    if len(text) > MAX_PASSAGE_CHARS:
+        text = text[:MAX_PASSAGE_CHARS].rsplit("\n", 1)[0] + "\n(continua)"
+    return (
+        f"\n\nTEXTO DA PASSAGEM ({passage['version']}), só para citar com exatidão; não substitui os marcadores [F<n>]:\n{text}"
+    )
+
+
 def analysis_request(texto, tipo):
     instruction = PROMPTS[tipo]
     user_instruction = (
@@ -61,6 +77,7 @@ def analysis_request(texto, tipo):
         "A resposta exibida em Resultado da Análise deve usar títulos somente quando ajudarem a investigação e desenvolver o conteúdo em parágrafos corridos. "
         "Não use tabelas, quadros, colunas, listas com marcadores ou listas numeradas; comparações devem ser explicadas em prosa. "
         "Cite marcadores [F<n>] no corpo conforme o material recuperado; o aplicativo acrescentará as referências. Não invente URLs, bibliografia ou afirmações fora das evidências."
+        f"{_passage_for_prompt(texto)}"
     )
     return user_instruction, SEARCH_QUERIES[tipo].format(ref=texto)
 
@@ -177,6 +194,9 @@ O esboço deve ser uma síntese fiel e rastreável das notas. Não acrescente no
 IDIOMA OBRIGATÓRIO: escreva TODO o conteúdo dos campos em português brasileiro (pt-BR). Apenas nomes próprios, termos originais indispensáveis e títulos bibliográficos podem permanecer no idioma original quando necessário.
 
 Retorne APENAS JSON válido com os campos: ict, tese, fcd, proposito_redentivo, proposito_basico, proposito_especifico, intro, topicos, conexao_cristocentrica e conclusao. Cada tópico deve conter titulo, texto_base, explicacao, ilustracao, aplicacao e transicao.
+
+Campo fcd: descreva a condição humana caída que torna a passagem necessária (por exemplo, incredulidade, culpa, medo, orgulho ou autossuficiência), com o ser humano como sujeito da frase. Não repita nem parafraseie o versículo, e não descreva ali o que Deus fez.
+Campo titulo: escreva só a frase, sem número nem rótulo; o aplicativo numera os tópicos.
 """
     try:
         json_str, provider = ai_service.generate_sermon_json(prompt, notes)
@@ -202,7 +222,9 @@ Retorne APENAS JSON válido com os campos: ict, tese, fcd, proposito_redentivo, 
     except (json.JSONDecodeError, ValidationError, TypeError):
         return jsonify({"error": "A IA retornou uma estrutura inválida. Tente novamente."}), 502
 
+    sermon_data, notices = scripture_check.review_outline(sermon_data, reference)
     sermon_data["_provider"] = provider
+    sermon_data["_avisos"] = notices
     return jsonify(sermon_data)
 
 

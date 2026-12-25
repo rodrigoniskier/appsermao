@@ -117,7 +117,9 @@ main.workspace-main { flex: 1 1 auto; min-height: 0; min-width: 0; }
 
 .bible-picker { margin-top: 12px; border-top: 1px solid var(--border); padding-top: 10px; }
 .bible-picker summary { cursor: pointer; color: var(--text-muted); font-size: .72rem; font-weight: 800; }
-.bible-picker-grid { display: grid; grid-template-columns: 1.35fr .8fr 1fr 1fr; gap: 7px; margin: 12px 0; }
+.bible-picker-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin: 12px 0; align-items: end; }
+/* O livro ocupa a linha inteira: na coluna estreita, "1 Tessalonicenses" aparecia cortado. */
+.bible-picker-grid > :first-child { grid-column: 1 / -1; }
 .bible-picker select {
     width: 100%;
     min-width: 0;
@@ -316,8 +318,11 @@ main.workspace-main { flex: 1 1 auto; min-height: 0; min-width: 0; }
 .btn-ai-suggest:hover { background: var(--gold-hover); color: var(--accent-deep); }
 .full-width { width: 100%; }
 
+@media (min-width: 981px) and (max-width: 1180px) {
+    .bible-picker-grid select { font-size: .82rem; padding-left: 6px; padding-right: 0; }
+}
+
 @media (max-width: 1180px) {
-    .bible-picker-grid { grid-template-columns: 1fr 1fr; }
     .ai-display { padding-left: 34px; padding-right: 34px; }
 }
 
@@ -331,6 +336,7 @@ main.workspace-main { flex: 1 1 auto; min-height: 0; min-width: 0; }
     .notes-area, .tools-grid { max-height: 60dvh; }
     #tab-outline { min-height: 0; }
     .bible-picker-grid { grid-template-columns: repeat(4, 1fr); }
+    .bible-picker-grid > :first-child { grid-column: auto; }
 }
 
 @media (max-width: 640px) {

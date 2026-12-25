@@ -2,14 +2,19 @@
 
 Garantia mantida: só chega à tela parágrafo que cita ao menos uma evidência realmente recuperada,
 sem link ou bibliografia escritos pelo modelo. O que não cumpre isso é retirado parágrafo por
-parágrafo, com aviso visível, em vez de descartar a análise inteira.
+parágrafo, com aviso visível, em vez de descartar a análise inteira. As citações bíblicas são
+comparadas com a Bíblia Livre em scripture_check e marcadas quando não conferem.
 """
 
 import re
 from collections import Counter
 from dataclasses import dataclass, field
 from html import escape
+from urllib.parse import urlsplit
 
+from exposibot.scripture_check import (
+    Findings, authorities_without_source, check_text, original_words_without_source,
+)
 from exposibot.source_policy import CATEGORY_LABELS, CLASSICAL, CONTEMPORARY
 
 # Um sermão guarda até 50.000 caracteres de notas; uma única lente não pode ocupar quase tudo.
@@ -102,6 +107,9 @@ class Audit:
     kept: int
     removed: Counter = field(default_factory=Counter)
     shortened: bool = False
+    findings: Findings = field(default_factory=Findings)
+    unsupported: list = field(default_factory=list)
+    original_words: list = field(default_factory=list)
 
     @property
     def categories(self):
@@ -132,7 +140,7 @@ class Audit:
         removed = ", ".join(f"{code}={count}" for code, count in sorted(self.removed.items())) or "nenhum"
         return (
             f"mantidos={self.kept} retirados: {removed} categorias={len(self.categories)} "
-            f"tamanho={len(self.body)}"
+            f"tamanho={len(self.body)} citações marcadas={self.findings.marked}"
         )
 
 
@@ -303,6 +311,7 @@ def audit_research(text, sources, truncated=False):
         blocks.pop()
 
     kept, removed, cited, size, shortened = [], Counter(), set(), 0, truncated
+    findings, unsupported, original_words = Findings(), [], []
     for kind, content in blocks:
         content = re.sub(r"[ \t]{2,}", " ", content).strip()
         content = re.sub(r"\(\s*\)| +(?=[,.;:](?:\s|$))", "", content)
@@ -319,11 +328,18 @@ def audit_research(text, sources, truncated=False):
             shortened = True
             break
         size += len(content)
-        if gap:
-            kept.append(("lacuna", content.strip(" *_")))
-        else:
-            kept.append((kind, content))
-            cited.update(int(number) for number in _MARKER.findall(content))
+        numbers = {int(number) for number in _MARKER.findall(content)}
+        cited.update(numbers)
+        names = [] if gap else authorities_without_source(content, [sources[number - 1] for number in sorted(numbers)])
+        foreign = original_words_without_source(content, sources)
+        content = check_text(content, findings, bold=True)
+        if names:
+            unsupported.extend(names)
+            content += f" **[não aparece nos trechos citados: {', '.join(names)}]**"
+        if foreign:
+            original_words.extend(foreign)
+            content += " **[grego ou hebraico não conferido]**"
+        kept.append(("lacuna", content.strip(" *_")) if gap else (kind, content))
 
     # Título cujo texto foi todo retirado não fica solto na tela.
     parts = []
@@ -337,13 +353,23 @@ def audit_research(text, sources, truncated=False):
     if not paragraphs:
         reason = removed.most_common(1)[0][0] if removed else ("sem_corpo" if had_bibliography or blocks else "vazia")
         raise ResearchRejected(reason)
-    return Audit("\n\n".join(parts), list(sources), cited, paragraphs, removed, shortened)
+    return Audit(
+        "\n\n".join(parts), list(sources), cited, paragraphs, removed, shortened,
+        findings, list(dict.fromkeys(unsupported)), list(dict.fromkeys(original_words)),
+    )
 
 
 def _safe_markdown_text(value):
     # Untrusted metadata must not inject markup, extra citations, or clickable links.
-    value = re.sub(r"https?://\S+|www\.\S+", "[link omitido]", value, flags=re.I)
-    return re.sub(r"([\\`*_\[\]#!|])", r"\\\1", escape(value, quote=False))
+    value = re.sub(r"https?://\S+|www\.\S+", "(link omitido)", value, flags=re.I)
+    # "|" não precisa de barra: tabelas não são interpretadas, e a barra aparecia na tela.
+    return re.sub(r"([\\`*_\[\]#!])", r"\\\1", escape(value, quote=False))
+
+
+def _source_title(source):
+    """Algumas páginas chegam do buscador com o próprio endereço no lugar do título."""
+    title = " ".join(re.sub(r"https?://\S+|www\.\S+", " ", source.title, flags=re.I).split()).strip(" -–—|:")
+    return title or f"Página sem título em {(urlsplit(source.url).hostname or '').removeprefix('www.')}"
 
 
 def _notices(audit):
@@ -359,6 +385,16 @@ def _notices(audit):
         only = "clássicas" if CLASSICAL in audit.categories else "contemporâneas"
         other = "contemporâneas" if only == "clássicas" else "clássicas"
         notices.append(f"O texto cita apenas fontes {only}; faltam as {other} para comparação.")
+    notices.extend(audit.findings.notices())
+    if audit.unsupported:
+        notices.append(
+            "Confissão ou autor que não aparece nos trechos citados; confira na obra: "
+            f"{', '.join(audit.unsupported)}."
+        )
+    if audit.original_words:
+        notices.append(
+            "Há grego ou hebraico escrito pela IA que não está nos trechos recuperados. O aplicativo não o confere."
+        )
     if audit.shortened:
         notices.append("O trecho final foi cortado por causa do tamanho.")
     return notices
@@ -370,7 +406,7 @@ def render_research(audit):
     for index in sorted(audit.cited):
         source = audit.sources[index - 1]
         references.append(
-            f"[F{index}] {_safe_markdown_text(source.title)} — {CATEGORY_LABELS[source.category]}; "
+            f"[F{index}] {_safe_markdown_text(_source_title(source))} — {CATEGORY_LABELS[source.category]}; "
             f"{_safe_markdown_text(source.source)} — <{source.url}>\n\n"
             "Trecho inicial retornado pelo buscador (não é citação conferida): "
             f"{_safe_markdown_text(' '.join(source.content.split()[:18]))}…"

@@ -34,7 +34,9 @@ ALLOWED_ATTRIBUTES = {"a": {"href", "title"}}
 
 def render_markdown(text):
     """Renderiza Markdown e sanitiza o HTML final com uma allowlist explícita."""
-    rendered = md.markdown(safe_document_text(text), extensions=["sane_lists"])
+    # Pesquisas já salvas trazem "\\|" nos títulos das fontes; a barra não deve aparecer.
+    source = safe_document_text(text).replace("\\|", "|")
+    rendered = md.markdown(source, extensions=["sane_lists"])
     cleaned = nh3.clean(
         rendered,
         tags=ALLOWED_TAGS,

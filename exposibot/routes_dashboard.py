@@ -9,7 +9,7 @@ from flask_login import current_user, login_required
 
 from exposibot.extensions import db
 from exposibot.models import Sermon
-from exposibot.schemas import LEGACY_PURPOSES
+from exposibot.schemas import LEGACY_PURPOSES, strip_point_number
 from exposibot.security import AUDIT_NOTICE, safe_document_text
 
 bp = Blueprint("dashboard", __name__)
@@ -59,12 +59,14 @@ def _export_outline(raw):
 def _final_outline(raw):
     """Esboço para o sermão final: tópico sem nenhum texto não sai nem ocupa um número.
 
-    A tela de edição usa _export_outline, para que o tópico em branco continue lá.
+    Título que já traz número ("1. ...") perde só o número, que a saída escreve em sequência.
+    A tela de edição usa _export_outline, para que nada mude lá.
     """
     outline = _export_outline(raw)
     if "topicos" in outline:
         outline["topicos"] = [
-            point for point in outline["topicos"] if any(text.strip() for text in point.values())
+            {**point, "titulo": strip_point_number(point.get("titulo", ""))}
+            for point in outline["topicos"] if any(text.strip() for text in point.values())
         ]
     return outline
 
