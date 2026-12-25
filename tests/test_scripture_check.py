@@ -46,6 +46,11 @@ class QuotationCase(unittest.TestCase):
             "*“Buscai-me, e vivei”* (**Isaías 45:22**) [F1].",
             "Isaías\u00a045:22 diz: \"Buscai-me, e vivei\" [F1].",
             "Isaías 45:22 afirma que «Buscai-me, e vivei» [F1].",
+            "Isaías 45:22: “Buscai-me, e vivei” [F1].",
+            "“Buscai-me, e vivei” (cf. Is 45:22) [F1].",
+            "“Buscai-me, e vivei” (ver **Isaías 45:22**) [F1].",
+            "“Buscai-me, e vivei” (Is 45, 22) [F1].",
+            "“Buscai-me, e vivei” (Is 45:22; Rm 8:28) [F1].",
         ):
             for bold in (False, True):
                 with self.subTest(text=text, bold=bold):
@@ -64,6 +69,20 @@ class QuotationCase(unittest.TestCase):
     def test_quote_between_two_references_belongs_to_the_one_that_matches(self):
         text = "Isaías 45:22, “Buscai-me, e vivei” (Amós 5:4) [F1]."
         self.assertEqual(check(text)[0], text)
+
+    def test_quote_of_another_reference_in_the_same_list_is_accepted(self):
+        for text in ("“Buscai-me, e vivei” (Is 45:22; cf. Am 5:4) [F1].", "“Buscai-me, e vivei” (Is 45:22, Am 5:4 e Rm 8:28)."):
+            with self.subTest(text=text):
+                self.assertEqual(check(text)[0], text)
+
+    def test_altered_quotes_seen_on_the_site_are_reported(self):
+        for text, label in (
+            ("“deu a sua vida pelos seus amigos” (cf. 1 Jo 3:16)", "1 João 3:16"),
+            ("“discípulo a quem eu amo” (Jo 21, 24)", "João 21:24"),
+            ("Rm 8.28: “Sabemos que Deus age em todas as coisas para o bem daqueles que o amam”.", "Romanos 8:28"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(check(text), (text, Findings(loose=[label])))
 
     def test_other_translations_are_not_marked_as_wrong(self):
         for text in (
@@ -95,7 +114,7 @@ class QuotationCase(unittest.TestCase):
     def test_what_is_not_a_reference_stays_as_it_is(self):
         for text in (
             "", "os 12.5 por cento", "às 10.30 da manhã", "Capítulo 3:16 do livro", "na 3.2 e no item 4.5",
-            "O termo “amor sacrificial do Pai” resume a ideia.", "Veja [F1] e João 3:16-18; 1 Coríntios 13:4–7; Sl 119.105.",
+            "O termo “amor sacrificial do Pai” resume a ideia.", "Romanos 8, 9 e 10; Isaías 40, 55, 66 e João 3, 99", "Veja [F1] e João 3:16-18; 1 Coríntios 13:4–7; Sl 119.105.",
         ):
             with self.subTest(text=text):
                 self.assertEqual(check(text), (text, Findings()))
