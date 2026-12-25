@@ -512,7 +512,8 @@
                 return;
             }
             applySuggestion(data);
-            status.textContent = 'Rascunho incorporado; audite e revise o conteúdo antes de usar.';
+            const notices = Array.isArray(data._avisos) ? data._avisos.filter((item) => typeof item === 'string') : [];
+            status.textContent = ['Rascunho incorporado; audite e revise o conteúdo antes de usar.', ...notices].join(' ');
         } catch (_error) {
             status.textContent = 'Erro de conexão ao gerar o esboço. As edições foram preservadas.';
         } finally {
@@ -599,7 +600,7 @@
         chapterController = null;
         $('bible-picker-status').textContent = '';
         const book = bibleCatalog.find((item) => item.abbr === $('bible-book').value);
-        resetSelect($('bible-chapter'), 'Capítulo…');
+        resetSelect($('bible-chapter'), '—');
         resetSelect($('bible-verse-start'), 'Todos');
         resetSelect($('bible-verse-end'), '—');
         $('bible-verse-start').disabled = true;

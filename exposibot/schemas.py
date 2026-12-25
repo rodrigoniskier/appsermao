@@ -1,3 +1,4 @@
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -21,6 +22,14 @@ LEGACY_PURPOSES = {
     "Ético/Moral": "Ético",
     "Consagração": "Missionário/Consagratório",
 }
+
+
+_POINT_NUMBER = re.compile(r"^\s*\d{1,2}(?:\s*[.)]\s*|\s+[-–—]\s+)(?=[^\W\d_ªº])")
+
+
+def strip_point_number(title):
+    """"1. O amor de Deus" -> "O amor de Deus": quem numera os tópicos é o sermão final."""
+    return _POINT_NUMBER.sub("", title)
 
 
 class SermonPoint(TextValidatedModel):

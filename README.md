@@ -118,6 +118,10 @@ e o motivo aparece. Para investigar uma falha no servidor: `python -m scripts.di
 situação, tempos e motivos; usa uma análise da cota gratuita).
 Não use fontes às quais não possua acesso ou licença; não reproduza extensamente obras protegidas.
 
+O aplicativo compara com a Bíblia Livre a citação entre aspas ligada a uma referência com capítulo e
+versículo: a que não confere e a referência inexistente saem marcadas no texto. Grego, hebraico, doutrina,
+autoria e citações sem referência ao lado não são conferidos.
+
 ## Texto bíblico
 
 O texto mostrado é o da **Bíblia Livre (BLIVRE)**, © Diego Santos, Mario Sérgio e Marco Teles, sob a
