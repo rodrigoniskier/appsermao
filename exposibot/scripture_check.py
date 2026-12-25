@@ -23,8 +23,8 @@ _HYPHEN = r"[-\u2010\u2011\u2012\u2013\u2014]"
 _REFERENCE = re.compile(
     r"(?<![\w/.-])(?P<book>(?:(?:[1-3]" + _SPACE + r"[ªº]?|I{1,3}(?=[ \u00a0\u202f]))" + _SPACE + r")?"
     r"(?:Cântico dos Cânticos|Cânticos? dos Cânticos|Atos dos Apóstolos|[A-ZÀ-Þ][A-Za-zÀ-ÿ]{1,17}))\.?" + _SPACE +
-    r"(?P<chapter>\d{1,3})" + _SPACE + r"(?P<sep>[:.])" + _SPACE + r"(?P<start>\d{1,3})"
-    r"(?:" + _SPACE + _HYPHEN + _SPACE + r"(?P<end>\d{1,3})(?!" + _SPACE + r"[:.]\d))?(?![\d:])"
+    r"(?P<chapter>\d{1,3})" + _SPACE + r"(?P<sep>[:.,])" + _SPACE + r"(?P<start>\d{1,3})"
+    r"(?:" + _SPACE + _HYPHEN + _SPACE + r"(?P<end>\d{1,3})(?!" + _SPACE + r"[:.]\d))?(?!\d|:\d)"
 )
 # Abreviaturas que também são palavras comuns: só valem com dois-pontos ("Os 6:3", nunca "Os 12.5").
 _COMMON_WORDS = {"os", "na", "ex", "et", "am", "at", "ap", "ne"}
@@ -35,7 +35,9 @@ _SAYS = (
 # "Isaías 45:22 (“...”)", "Isaías 45:22: “...”", "Isaías 45:22 diz: “...”"
 _REF_TO_QUOTE = re.compile(r"[\s*_]*[)\]]?[\s*_]*[,:(–—-]?[\s*_]*(?:" + _SAYS + r"\s*[:,]?\s*)?\(?[\s*_]*", re.I)
 # "“...” (Isaías 45:22)", "“...” – Isaías 45:22", "“...”, em Isaías 45:22"
-_QUOTE_TO_REF = re.compile(r"[\s*_]*[.,;]?[\s*_]*[(\[–—-]?[\s*_]*(?:(?:em|segundo|conforme|de)\s+)?", re.I)
+_QUOTE_TO_REF = re.compile(r"[\s*_]*[.,;]?[\s*_]*[(\[–—-]?[\s*_]*(?:(?:em|segundo|conforme|de|cf\.?|cfr\.?|ver|veja|compare)\s+[*_]*)?", re.I)
+# "(Is 45:22; Am 5:4)": a citação pode ser de qualquer uma das referências da lista.
+_NEXT_IN_LIST = re.compile(r"[\s*_]*(?:[;,]|\be\b)[\s*_]*(?:(?:cf\.?|ver|veja)\s+[*_]*)?", re.I)
 
 _STOPWORDS = set(
     "a o as os um uma uns umas de da do das dos em no na nos nas por pelo pela pelos pelas para pra com sem e "
@@ -148,7 +150,7 @@ def _read_reference(match):
             book, offset = plain, offset + numbered.end()
     if not book:
         return None
-    if match["sep"] == "." and _plain(raw) in _COMMON_WORDS:
+    if match["sep"] != ":" and _plain(raw) in _COMMON_WORDS:
         return None
     end = int(match["end"]) if match["end"] else start
     return (book, chapter, start, end, offset) if 1 <= start <= end else None
@@ -174,11 +176,14 @@ def check_text(text, findings, bold=False):
     """Marca no próprio texto a citação que não confere e a referência que não existe."""
     if not isinstance(text, str) or not text:
         return text
-    references = []
+    # "Jo 3, 16" pode ser versículo ou lista de capítulos: serve para conferir, nunca para dizer que não existe.
+    references, comma = [], set()
     for match in _REFERENCE.finditer(text):
         found = _read_reference(match)
         if found:
             references.append((*found, match.end()))
+            if match["sep"] == ",":
+                comma.add(match.end())
     if not references:
         return text
 
@@ -196,6 +201,8 @@ def check_text(text, findings, bold=False):
     for book, chapter, start, end, begins, ends in references:
         label = bible.canonical_reference(book, chapter, start, end)
         reason = _missing_reason(book, chapter, start, end)
+        if reason and ends in comma:
+            continue
         if reason:
             findings.missing.append(f"{label} ({reason})")
             mark(ends, f"referência não existe: {reason}")
@@ -217,6 +224,9 @@ def check_text(text, findings, bold=False):
                 continue
             if after and score < MIN_OVERLAP and _belongs_to_next(text, quote_end, quote, references):
                 continue
+            if before and score < MIN_OVERLAP and _in_listed_references(text, quote, ends, references):
+                used.add(index)
+                continue
             used.add(index)
             if score < MIN_OVERLAP:
                 findings.wrong.append(label)
@@ -234,6 +244,17 @@ def _belongs_to_next(text, quote_end, quote, references):
         if begins >= quote_end and _QUOTE_TO_REF.fullmatch(text[quote_end:begins]):
             verses = _verses(book, chapter, start, end)
             return bool(verses)
+    return False
+
+
+def _in_listed_references(text, quote, position, references):
+    """A citação é de outra referência da mesma lista?"""
+    for book, chapter, start, end, begins, ends in references:
+        if begins >= position and _NEXT_IN_LIST.fullmatch(text[position:begins]):
+            score = overlap(quote, " ".join(_verses(book, chapter, start, end) or []))
+            if score is not None and score >= MIN_OVERLAP:
+                return True
+            position = ends
     return False
 
 
